@@ -16,13 +16,19 @@ export default function PanelAdmin() {
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
 
-  // Estados de Usuarios y Empresas (NUEVO)
+  // Estados de Usuarios y Empresas
   const [usuarios, setUsuarios] = useState([])
   const [empresasCatalogo, setEmpresasCatalogo] = useState([])
   const [isEmpresaModalOpen, setIsEmpresaModalOpen] = useState(false)
   const [nuevaEmpresaNombre, setNuevaEmpresaNombre] = useState('')
+  const [archivoLogo, setArchivoLogo] = useState(null)
 
-  // Estados para Asociar Cliente a Empresa (NUEVO)
+  // 🖼️ NUEVO: Estados para Editar el Logo de una Empresa existente
+  const [isEditLogoModalOpen, setIsEditLogoModalOpen] = useState(false)
+  const [empresaEditandoLogo, setEmpresaEditandoLogo] = useState(null)
+  const [nuevoArchivoLogo, setNuevoArchivoLogo] = useState(null)
+
+  // Estados para Asociar Cliente a Empresa
   const [isAsociarModalOpen, setIsAsociarModalOpen] = useState(false)
   const [empresaDestino, setEmpresaDestino] = useState('')
   const [usuarioSeleccionadoId, setUsuarioSeleccionadoId] = useState('')
@@ -74,7 +80,6 @@ export default function PanelAdmin() {
       const { data: perfilesData } = await supabase.from('perfiles').select('*').order('email')
       setUsuarios(perfilesData || [])
 
-      // Cargar catálogo de empresas desde la base de datos
       const { data: empData } = await supabase.from('empresas').select('*').order('nombre')
       setEmpresasCatalogo(empData || [])
 
@@ -93,20 +98,120 @@ export default function PanelAdmin() {
   }
 
   // ==========================================
-  // 1. GESTIÓN DE EMPRESAS Y USUARIOS (NUEVO)
+  // 1. GESTIÓN DE EMPRESAS Y LOGOS
   // ==========================================
+
+  const subirLogoABucket = async (file, nombreEmpresa) => {
+    if (!file) return null
+    try {
+      const fileExt = file.name.split('.').pop()
+      const fileName = `${nombreEmpresa.toLowerCase().replace(/\s+/g, '_')}_${Date.now()}.${fileExt}`
+
+      const { error: uploadError } = await supabase.storage
+        .from('logos')
+        .upload(fileName, file)
+
+      if (uploadError) throw uploadError
+
+      const { data } = supabase.storage.from('logos').getPublicUrl(fileName)
+      return data.publicUrl
+    } catch (error) {
+      console.error('Error subiendo logo:', error.message)
+      alert('Error al subir el logo: ' + error.message)
+      return null
+    }
+  }
 
   const handleCrearEmpresa = async (e) => {
     e.preventDefault()
     if (!nuevaEmpresaNombre.trim()) return
     try {
-      const { error } = await supabase.from('empresas').insert([{ nombre: nuevaEmpresaNombre.trim() }])
+      let logoUrl = ''
+
+      if (archivoLogo) {
+        logoUrl = await subirLogoABucket(archivoLogo, nuevaEmpresaNombre.trim())
+      }
+
+      const { error } = await supabase.from('empresas').insert([{ 
+        nombre: nuevaEmpresaNombre.trim(),
+        logo_url: logoUrl || null
+      }])
+
       if (error) throw error
+
       setIsEmpresaModalOpen(false)
       setNuevaEmpresaNombre('')
+      setArchivoLogo(null)
       fetchData()
       alert('¡Empresa creada con éxito!')
-    } catch (error) { alert('Hubo un error al crear la empresa.') }
+    } catch (error) { 
+      alert('Hubo un error al crear la empresa: ' + error.message) 
+    }
+  }
+
+  const handleEliminarEmpresa = async (idEmpresa, nombreEmpresa) => {
+    const tieneProyectos = proyectos.some(p => p.empresa === nombreEmpresa)
+    if (tieneProyectos) {
+      alert(`⛔ Operación denegada.\n\nNo se puede eliminar la empresa "${nombreEmpresa}" porque actualmente tiene proyectos asignados en la base de datos.\n\nElimina o reasigna esos proyectos primero.`)
+      return
+    }
+
+    const tieneUsuarios = usuarios.some(u => u.empresa === nombreEmpresa)
+    if (tieneUsuarios) {
+      alert(`⛔ Operación denegada.\n\nNo se puede eliminar la empresa "${nombreEmpresa}" porque hay usuarios clientes vinculados a ella.\n\nDesvincula los correos de esta empresa primero.`)
+      return
+    }
+
+    const confirmar = window.confirm(`⚠️ ESTÁS A PUNTO DE ELIMINAR LA EMPRESA: "${nombreEmpresa}"\n\nEsta acción quitará a la empresa del catálogo permanentemente. ¿Deseas continuar?`)
+    if (!confirmar) return
+
+    try {
+      const { error } = await supabase.from('empresas').delete().eq('id', idEmpresa)
+      if (error) throw error
+
+      fetchData()
+      alert('Empresa eliminada con éxito del catálogo.')
+    } catch (error) {
+      alert('Hubo un error al eliminar la empresa: ' + error.message)
+    }
+  }
+
+  // 🖼️ NUEVO: Funciones para Actualizar Logo
+  const abrirModalEditarLogo = (empresa) => {
+    setEmpresaEditandoLogo(empresa)
+    setNuevoArchivoLogo(null)
+    setIsEditLogoModalOpen(true)
+  }
+
+  const handleActualizarLogo = async (e) => {
+    e.preventDefault()
+    if (!nuevoArchivoLogo) {
+      alert("Por favor selecciona un archivo de imagen.")
+      return
+    }
+    
+    try {
+      // 1. Subir la nueva imagen al bucket
+      const logoUrl = await subirLogoABucket(nuevoArchivoLogo, empresaEditandoLogo.nombre)
+      if (!logoUrl) throw new Error("No se pudo obtener la URL de la imagen.")
+
+      // 2. Actualizar el registro en la base de datos
+      const { error } = await supabase
+        .from('empresas')
+        .update({ logo_url: logoUrl })
+        .eq('id', empresaEditandoLogo.id)
+
+      if (error) throw error
+
+      // 3. Cerrar y limpiar
+      setIsEditLogoModalOpen(false)
+      setEmpresaEditandoLogo(null)
+      setNuevoArchivoLogo(null)
+      fetchData()
+      alert('¡Logo actualizado exitosamente!')
+    } catch (error) {
+      alert('Hubo un error al actualizar el logo: ' + error.message)
+    }
   }
 
   const abrirModalAsociar = (nombreEmpresa) => {
@@ -120,7 +225,7 @@ export default function PanelAdmin() {
     if (!usuarioSeleccionadoId) return
     try {
       const { error } = await supabase.from('perfiles')
-        .update({ empresa: empresaDestino, rol: 'cliente' }) // Se asegura que sea cliente
+        .update({ empresa: empresaDestino, rol: 'cliente' })
         .eq('id', usuarioSeleccionadoId)
       if (error) throw error
       setIsAsociarModalOpen(false)
@@ -379,9 +484,40 @@ export default function PanelAdmin() {
             const clientesDeEstaEmpresa = clientes.filter(c => c.empresa === emp.nombre)
             return (
               <div key={emp.id} style={{ border: '1px solid #dee2e6', borderRadius: '8px', padding: '15px', backgroundColor: '#f8f9fa' }}>
-                <h5 style={{ margin: '0 0 15px 0', fontSize: '16px', color: '#333', borderBottom: '2px solid #003366', paddingBottom: '5px' }}>
-                  {emp.nombre}
-                </h5>
+                
+                {/* 🛡️ ENCABEZADO DE LA TARJETA (Nombre, Logo y Botones) */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', borderBottom: '2px solid #003366', paddingBottom: '8px' }}>
+                  <h5 style={{ margin: 0, fontSize: '16px', color: '#333' }}>
+                    {emp.nombre}
+                  </h5>
+                  
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    {/* 🖼️ Logo */}
+                    {emp.logo_url && (
+                      <img 
+                        src={emp.logo_url} 
+                        alt={`Logo ${emp.nombre}`} 
+                        style={{ maxHeight: '30px', maxWidth: '80px', objectFit: 'contain' }} 
+                      />
+                    )}
+                    {/* ✏️ Botón Editar Logo (NUEVO) */}
+                    <button 
+                      onClick={() => abrirModalEditarLogo(emp)} 
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', padding: 0 }}
+                      title="Agregar/Actualizar Logo"
+                    >
+                      ✏️
+                    </button>
+                    {/* 🗑️ Botón Eliminar */}
+                    <button 
+                      onClick={() => handleEliminarEmpresa(emp.id, emp.nombre)} 
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '16px', padding: 0 }}
+                      title="Eliminar Empresa"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
                 
                 {clientesDeEstaEmpresa.length === 0 ? (
                   <p style={{ fontSize: '12px', color: '#6c757d', fontStyle: 'italic' }}>No hay correos asociados a esta empresa aún.</p>
@@ -423,7 +559,7 @@ export default function PanelAdmin() {
       </div>
 
       {/* ========================================== */}
-      {/* SECCIÓN 2: PROYECTOS (PERMANECE IGUAL)     */}
+      {/* SECCIÓN 2: PROYECTOS                       */}
       {/* ========================================== */}
       <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
@@ -437,7 +573,6 @@ export default function PanelAdmin() {
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #dee2e6', textAlign: 'left' }}>
-
               <th style={{ padding: '12px' }}>Título</th>
               <th style={{ padding: '12px' }}>Empresa</th>
               <th style={{ padding: '12px' }}>Estatus</th>
@@ -447,7 +582,6 @@ export default function PanelAdmin() {
           <tbody>
             {proyectos.map((p) => (
               <tr key={p.id} style={{ borderBottom: '1px solid #dee2e6' , textAlign: 'left'}}>
-
                 <td style={{ padding: '12px', fontWeight: 'bold' }}>{p.titulo}</td>
                 <td style={{ padding: '12px' }}>{p.empresa || 'N/A'}</td>
                 <td style={{ padding: '12px' }}>{p.estatus}</td>
@@ -466,19 +600,36 @@ export default function PanelAdmin() {
       </div>
 
       {/* ================================== */}
-      {/* MODALES                              */}
+      {/* MODALES                            */}
       {/* ================================== */}
 
-      {/* MODAL CREAR EMPRESA (NUEVO) */}
+      {/* MODAL CREAR EMPRESA */}
       {isEmpresaModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#003366' }}>Crear Nueva Empresa</h3>
             <form onSubmit={handleCrearEmpresa}>
-              <label style={{ fontSize: '12px', fontWeight: 'bold' }}>Nombre de la Empresa (Ej. Nike, Adidas)</label>
-              <input type="text" required value={nuevaEmpresaNombre} onChange={(e) => setNuevaEmpresaNombre(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} />
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold' }}>Nombre de la Empresa (Ej. Nike, Adidas)</label>
+                <input 
+                  type="text" 
+                  required 
+                  value={nuevaEmpresaNombre} 
+                  onChange={(e) => setNuevaEmpresaNombre(e.target.value)} 
+                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} 
+                />
+              </div>
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold' }}>Logo de la Empresa (Opcional)</label>
+                <input 
+                  type="file" 
+                  accept="image/png, image/jpeg, image/svg+xml, image/webp"
+                  onChange={(e) => setArchivoLogo(e.target.files[0])} 
+                  style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} 
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
-                <button type="button" onClick={() => setIsEmpresaModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
+                <button type="button" onClick={() => { setIsEmpresaModalOpen(false); setArchivoLogo(null); }} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Empresa</button>
               </div>
             </form>
@@ -486,16 +637,40 @@ export default function PanelAdmin() {
         </div>
       )}
 
-      {/* MODAL ASOCIAR CLIENTE A EMPRESA (NUEVO) */}
+      {/* 🖼️ NUEVO: MODAL ACTUALIZAR LOGO EMPRESA EXISTENTE */}
+      {isEditLogoModalOpen && empresaEditandoLogo && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
+          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#003366' }}>Actualizar Logo: {empresaEditandoLogo.nombre}</h3>
+            <form onSubmit={handleActualizarLogo}>
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold' }}>Selecciona la nueva imagen</label>
+                <input 
+                  type="file" 
+                  accept="image/png, image/jpeg, image/svg+xml, image/webp"
+                  required
+                  onChange={(e) => setNuevoArchivoLogo(e.target.files[0])} 
+                  style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} 
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+                <button type="button" onClick={() => { setIsEditLogoModalOpen(false); setNuevoArchivoLogo(null); setEmpresaEditandoLogo(null); }} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
+                <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#0083C8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Cambios</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ASOCIAR CLIENTE A EMPRESA */}
       {isAsociarModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '10px', color: '#17a2b8' }}>Asociar a {empresaDestino}</h3>
-            <p style={{ fontSize: '13px', color: '#666', marginBottom: '20px' }}>Selecciona un usuario del sistema para vincularlo a esta empresa. Una vez vinculado, podrá ver los proyectos de esta marca.</p>
+            <p style={{ fontSize: '13px', color: '#666', marginBottom: '20px' }}>Selecciona un usuario del sistema para vinculaciones a esta empresa. Una vez vinculado, podrá ver los proyectos de esta marca.</p>
             <form onSubmit={handleAsociarCliente}>
               <select required value={usuarioSeleccionadoId} onChange={(e) => setUsuarioSeleccionadoId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}>
                 <option value="">-- Selecciona un usuario --</option>
-                {/* Mostramos todos los clientes, o usuarios sin rol asignado */}
                 {usuarios.filter(u => u.rol !== 'admin' && u.rol !== 'usuario').map(u => (
                   <option key={u.id} value={u.id}>{u.email} {u.empresa ? `(Actualmente en ${u.empresa})` : '(Sin empresa)'}</option>
                 ))}
@@ -576,7 +751,7 @@ export default function PanelAdmin() {
         </div>
       )}
 
-      {/* MODAL CREAR / EDITAR PROYECTO (Permanece Igual, leyendo el catalogo dinamico) */}
+      {/* MODAL CREAR / EDITAR PROYECTO */}
       {(isModalOpen || isEditModalOpen) && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '550px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>

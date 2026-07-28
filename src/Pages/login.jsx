@@ -51,7 +51,6 @@ export default function Login() {
     // Agregamos flexDirection: 'column' para que el logo y el cuadro se apilen verticalmente
     <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', backgroundColor: '#f4f6f9', padding: '20px' }}>
       
-      {/* --- LOGO POR FUERA, MÁS GRANDE Y CENTRADO --- */}
       <div style={{ marginBottom: '20px', textAlign: 'center', width: '100%', maxWidth: '400px' }}>
         <img 
           src="/logo.png" 
@@ -59,7 +58,7 @@ export default function Login() {
           style={{ width: '100%', maxWidth: '300px', height: 'auto', display: 'block', margin: '0 auto' }} 
         />
       </div>
-      {/* --------------------------------------------- */}
+     
 
       {/* --- CAJA BLANCA DEL LOGIN --- */}
       <div style={{ backgroundColor: 'white', padding: '40px', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', width: '100%', maxWidth: '400px' }}>
