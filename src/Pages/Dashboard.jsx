@@ -111,7 +111,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div style={{ padding: '30px', fontFamily: 'sans-serif', backgroundColor: '#f4f6f9', minHeight: '100vh' }}>
+    <div style={{ padding: '20px', fontFamily: 'sans-serif', backgroundColor: '#f4f6f9', minHeight: '100vh' }}>
       
       {/* --- SECCIÓN SUPERIOR DE LOGOS (ERA | CLIENTE) --- */}
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '20px', padding: '0 5px' }}>
@@ -257,12 +257,12 @@ export default function Dashboard() {
                   <tbody>
                     {proyectosFiltrados.map((p) => (
                       <tr key={p.id} style={{ borderBottom: '1px solid #dee2e6' }}>
-                        <td style={{ padding: '12px', fontWeight: 'bold' }}>{p.titulo}</td>
-                        <td style={{ padding: '12px' }}>{p.cede}</td>
-                        <td style={{ padding: '12px' }}>{p.ciudad}</td>
-                        <td style={{ padding: '12px' }}>{p.fecha_inicio}</td>
-                        <td style={{ padding: '12px' }}>{p.fecha_corte}</td>
-                        <td style={{ padding: '12px' }}>
+                        <td style={{ padding: '10px', textAlign: 'left' }}>{p.titulo}</td>
+                        <td style={{ padding: '10px', textAlign: 'left'  }}>{p.cede}</td>
+                        <td style={{ padding: '10px' , textAlign: 'left' }}>{p.ciudad}</td>
+                        <td style={{ padding: '10px' , textAlign: 'left' }}>{p.fecha_inicio}</td>
+                        <td style={{ padding: '10px', textAlign: 'left' }}>{p.fecha_corte}</td>
+                        <td style={{ padding: '10px' , textAlign: 'left' }}>
                           <span style={{ padding: '4px 8px', borderRadius: '4px', fontSize: '12px', backgroundColor: p.estatus === 'En progreso' ? '#fff3cd' : '#e2e3e5', color: p.estatus === 'En progreso' ? '#856404' : '#383d41' }}>
                             {p.estatus}
                           </span>

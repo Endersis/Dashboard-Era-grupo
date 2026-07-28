@@ -425,9 +425,7 @@ export default function PanelAdmin() {
         </div>
       </div>
 
-      {/* ========================================== */}
-      {/* SECCIÓN 1: ORGANIZACIÓN DE USUARIOS        */}
-      {/* ========================================== */}
+    
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
         <h3 style={{ margin: 0, color: '#333' }}>1. Gestión de Accesos y Cuentas</h3>
         <button onClick={() => setIsCrearUserModalOpen(true)} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Crear Nuevo Usuario (Global)</button>
