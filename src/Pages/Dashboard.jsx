@@ -187,7 +187,7 @@ export default function Dashboard() {
               ) : (
                 <div style={{ width: '100%', height: `${alturaGraficoBarras}px` }}>
                   <ResponsiveContainer>
-                    <BarChart layout="vertical" data={barData} margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
+                    <BarChart layout="vertical" data={barData} margin={{ top: 5, right: 30, left: 55, bottom: 5 }}>
                       <XAxis type="number" domain={[0, 100]} />
                       <YAxis type="category" dataKey="name" />
                       <Tooltip cursor={{fill: '#f4f6f9'}} />
@@ -226,8 +226,8 @@ export default function Dashboard() {
               <div style={{ display: 'grid', gap: '10px' }}>
                 {faseInteractiva.comentarios.map((c, i) => (
                   <div key={i} style={{ padding: '10px 15px', borderLeft: '4px solid #dc3545', backgroundColor: '#f8f9fa', borderRadius: '4px' }}>
-                    <strong style={{ display: 'block', color: '#dc3545', fontSize: '14px', marginBottom: '5px' }}>Proyecto: {c.proyecto}</strong>
-                    <span style={{ fontSize: '14px', color: '#333' }}>{c.texto}</span>
+                    <strong style={{ display: 'block', color: '#dc3545', fontSize: '20px', marginBottom: '5px' }}>Proyecto: {c.proyecto}</strong>
+                    <span style={{ fontSize: '25px', color: '#333' }}>{c.texto}</span>
                   </div>
                 ))}
               </div>
@@ -273,7 +273,7 @@ export default function Dashboard() {
                               href={p.url_reportes.startsWith('http') ? p.url_reportes : `https://${p.url_reportes}`} 
                               target="_blank" 
                               rel="noopener noreferrer" 
-                              style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#17a2b8', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                              style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
                             >
                               📁 Ver Archivos
                             </a>

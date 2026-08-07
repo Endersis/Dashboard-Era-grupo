@@ -537,7 +537,7 @@ export default function PanelUsuarios() {
       {isEditModalOpen && proyectoEditando && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
           <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '500px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Editar Proyecto (ID: {proyectoEditando.id})</h3>
+            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Editar Proyecto </h3>
             <form onSubmit={handleActualizarProyecto} style={{ display: 'grid', gap: '15px' }}>
               <input type="text" name="titulo" placeholder="Título del Proyecto" value={proyectoEditando.titulo || ''} onChange={handleEditChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
               
