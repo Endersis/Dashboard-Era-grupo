@@ -11,9 +11,12 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.7",
+    "prop-types": "^15.8.1",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
+    "react-is": "^19.2.8",
     "react-router-dom": "^7.18.1",
+    "react-simple-maps": "^3.0.0",
     "recharts": "^3.10.0"
   },
   "devDependencies": {
