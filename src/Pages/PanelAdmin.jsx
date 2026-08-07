@@ -23,7 +23,7 @@ export default function PanelAdmin() {
   const [nuevaEmpresaNombre, setNuevaEmpresaNombre] = useState('')
   const [archivoLogo, setArchivoLogo] = useState(null)
 
-  // 🖼️ NUEVO: Estados para Editar el Logo de una Empresa existente
+  // 🖼️ Estados para Editar el Logo de una Empresa existente
   const [isEditLogoModalOpen, setIsEditLogoModalOpen] = useState(false)
   const [empresaEditandoLogo, setEmpresaEditandoLogo] = useState(null)
   const [nuevoArchivoLogo, setNuevoArchivoLogo] = useState(null)
@@ -176,7 +176,6 @@ export default function PanelAdmin() {
     }
   }
 
-  // 🖼️ NUEVO: Funciones para Actualizar Logo
   const abrirModalEditarLogo = (empresa) => {
     setEmpresaEditandoLogo(empresa)
     setNuevoArchivoLogo(null)
@@ -191,11 +190,9 @@ export default function PanelAdmin() {
     }
     
     try {
-      // 1. Subir la nueva imagen al bucket
       const logoUrl = await subirLogoABucket(nuevoArchivoLogo, empresaEditandoLogo.nombre)
       if (!logoUrl) throw new Error("No se pudo obtener la URL de la imagen.")
 
-      // 2. Actualizar el registro en la base de datos
       const { error } = await supabase
         .from('empresas')
         .update({ logo_url: logoUrl })
@@ -203,7 +200,6 @@ export default function PanelAdmin() {
 
       if (error) throw error
 
-      // 3. Cerrar y limpiar
       setIsEditLogoModalOpen(false)
       setEmpresaEditandoLogo(null)
       setNuevoArchivoLogo(null)
@@ -414,28 +410,50 @@ export default function PanelAdmin() {
   if (loading) return <div style={{ padding: '30px' }}>Cargando Panel de Administración...</div>
 
   return (
-    <div style={{ padding: '30px', fontFamily: 'sans-serif', backgroundColor: '#e9ecef', minHeight: '100vh' }}>
+    <div style={{ padding: '20px', fontFamily: 'sans-serif', backgroundColor: '#e9ecef', minHeight: '100vh' }}>
       
-      {/* Barra superior ADMIN */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', backgroundColor: '#003366', color: 'white', padding: '15px 20px', borderRadius: '8px' }}>
-        <h2 style={{ margin: 0, color: 'white' }}>Centro de Mando </h2>
-        <div>
-          <span style={{ marginRight: '15px', fontSize: '14px' }}>Hola, {adminActual?.email}</span>
+      {/* 🛡️ BARRA SUPERIOR ADMIN CON BOTONES DE NAVEGACIÓN RÁPIDA */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', backgroundColor: '#003366', color: 'white', padding: '15px 20px', borderRadius: '8px', gap: '15px' }}>
+        
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '20px' }}>
+          <h2 style={{ margin: 0, color: 'white', fontSize: '20px' }}>Centro de Mando </h2>
+          
+          {/* BOTONES DE NAVEGACIÓN RÁPIDA (Vistas) */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button 
+              onClick={() => navigate('/panel-usuarios')} 
+              style={{ padding: '6px 12px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}
+              title="Ir a la interfaz del equipo de trabajo"
+            >
+             Panel de Proyectos
+            </button>
+            <button 
+              onClick={() => navigate('/dashboard')} 
+              style={{ padding: '6px 12px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}
+              title="Ver el Dashboard como lo ven los clientes"
+            >
+               Vista Cliente
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
+          <span style={{ fontSize: '14px' }}>Hola, {adminActual?.email}</span>
           <button onClick={handleLogout} style={{ padding: '8px 15px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cerrar Sesión</button>
         </div>
       </div>
 
     
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '15px', marginBottom: '15px' }}>
         <h3 style={{ margin: 0, color: '#333' }}>1. Gestión de Accesos y Cuentas</h3>
         <button onClick={() => setIsCrearUserModalOpen(true)} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Crear Nuevo Usuario (Global)</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '30px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '30px' }}>
         {/* Tabla Administradores */}
-        <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+        <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
           <h4 style={{ margin: '0 0 15px 0', color: '#0083C8' }}> Administradores </h4>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px', minWidth: '250px' }}>
             <tbody>
               {admins.map(u => (
                 <tr key={u.id} style={{ borderBottom: '1px solid #eee' }}>
@@ -450,9 +468,9 @@ export default function PanelAdmin() {
         </div>
 
         {/* Tabla Operativos */}
-        <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+        <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
           <h4 style={{ margin: '0 0 15px 0', color: '#003366' }}> Equipo de ERA </h4>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px', minWidth: '250px' }}>
             <tbody>
               {operativos.map(u => (
                 <tr key={u.id} style={{ borderBottom: '1px solid #eee' }}>
@@ -470,12 +488,12 @@ export default function PanelAdmin() {
 
       {/* SECCIÓN CLIENTES POR EMPRESA */}
       <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', marginBottom: '30px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <h4 style={{ margin: 0, color: '#003366', fontSize: '18px' }}> Clientes y Empresas</h4>
           <button onClick={() => setIsEmpresaModalOpen(true)} style={{ padding: '8px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Crear Nueva Empresa</button>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
           
           {/* Tarjetas por cada Empresa */}
           {empresasCatalogo.map(emp => {
@@ -484,7 +502,7 @@ export default function PanelAdmin() {
               <div key={emp.id} style={{ border: '1px solid #dee2e6', borderRadius: '8px', padding: '15px', backgroundColor: '#f8f9fa' }}>
                 
                 {/* 🛡️ ENCABEZADO DE LA TARJETA (Nombre, Logo y Botones) */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', borderBottom: '2px solid #003366', paddingBottom: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', borderBottom: '2px solid #003366', paddingBottom: '8px' }}>
                   <h5 style={{ margin: 0, fontSize: '16px', color: '#333' }}>
                     {emp.nombre}
                   </h5>
@@ -522,9 +540,9 @@ export default function PanelAdmin() {
                 ) : (
                   <div style={{ marginBottom: '15px', display: 'grid', gap: '8px' }}>
                     {clientesDeEstaEmpresa.map(c => (
-                      <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
+                      <div key={c.id} style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
                         <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</span>
-                        <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '15px',fontStyle: 'italic'  }} title="Configurar Vistas de Dashboard">⚙️ROL</button>
+                        <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '15px', fontStyle: 'italic' }} title="Configurar Vistas de Dashboard">⚙️ROL</button>
                       </div>
                     ))}
                   </div>
@@ -543,8 +561,8 @@ export default function PanelAdmin() {
             ) : (
               <div style={{ display: 'grid', gap: '8px' }}>
                 {clientesSinEmpresa.map(c => (
-                  <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
-                    <span style={{ fontWeight: '500' }}>{c.email}</span>
+                  <div key={c.id} style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
+                    <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</span>
                     <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '14px' }}>⚙️</button>
                   </div>
                 ))}
@@ -560,7 +578,7 @@ export default function PanelAdmin() {
       {/* SECCIÓN 2: PROYECTOS                       */}
       {/* ========================================== */}
       <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '15px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <div>
             <h3 style={{ margin: 0, color: '#333' }}>2. Base de Datos Global de Proyectos</h3>
             <p style={{ color: '#666', fontSize: '14px', margin: '5px 0 0 0' }}>Administra campos y fases dinámicas para cada proyecto específico.</p>
@@ -568,33 +586,35 @@ export default function PanelAdmin() {
           <button onClick={() => { setCamposDinamicos([]); setIsModalOpen(true); }} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Nuevo Proyecto</button>
         </div>
 
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #dee2e6', textAlign: 'left' }}>
-              <th style={{ padding: '12px' }}>Título</th>
-              <th style={{ padding: '12px' }}>Empresa</th>
-              <th style={{ padding: '12px' }}>Estatus</th>
-              <th style={{ padding: '12px', textAlign: 'center' }}>Acciones Especiales</th>
-            </tr>
-          </thead>
-          <tbody>
-            {proyectos.map((p) => (
-              <tr key={p.id} style={{ borderBottom: '1px solid #dee2e6' , textAlign: 'left'}}>
-                <td style={{ padding: '12px', fontWeight: 'bold' }}>{p.titulo}</td>
-                <td style={{ padding: '12px' }}>{p.empresa || 'N/A'}</td>
-                <td style={{ padding: '12px' }}>{p.estatus}</td>
-                <td style={{ padding: '12px', textAlign: 'center' }}>
-                  <div style={{ display: 'flex', gap: '5px', justifyContent: 'center' }}>
-                    <button onClick={() => abrirModalEditar(p)} style={{ padding: '6px 10px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}> Editar Campos</button>
-                    <button onClick={() => abrirModalFases(p)} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Fases Específicas</button>
-                    <button onClick={() => abrirModalHistorial(p)} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}> Historial</button>
-                    <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>🗑️</button>
-                  </div>
-                </td>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
+            <thead>
+              <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #dee2e6', textAlign: 'left' }}>
+                <th style={{ padding: '12px' }}>Título</th>
+                <th style={{ padding: '12px' }}>Empresa</th>
+                <th style={{ padding: '12px' }}>Estatus</th>
+                <th style={{ padding: '12px', textAlign: 'center' }}>Acciones Especiales</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {proyectos.map((p) => (
+                <tr key={p.id} style={{ borderBottom: '1px solid #dee2e6' , textAlign: 'left'}}>
+                  <td style={{ padding: '12px', fontWeight: 'bold' }}>{p.titulo}</td>
+                  <td style={{ padding: '12px' }}>{p.empresa || 'N/A'}</td>
+                  <td style={{ padding: '12px' }}>{p.estatus}</td>
+                  <td style={{ padding: '12px', textAlign: 'center' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', justifyContent: 'center' }}>
+                      <button onClick={() => abrirModalEditar(p)} style={{ padding: '6px 10px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}> Editar Campos</button>
+                      <button onClick={() => abrirModalFases(p)} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Fases Específicas</button>
+                      <button onClick={() => abrirModalHistorial(p)} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}> Historial</button>
+                      <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>🗑️</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* ================================== */}
@@ -603,8 +623,8 @@ export default function PanelAdmin() {
 
       {/* MODAL CREAR EMPRESA */}
       {isEmpresaModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#003366' }}>Crear Nueva Empresa</h3>
             <form onSubmit={handleCrearEmpresa}>
               <div style={{ marginBottom: '15px' }}>
@@ -626,7 +646,7 @@ export default function PanelAdmin() {
                   style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} 
                 />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                 <button type="button" onClick={() => { setIsEmpresaModalOpen(false); setArchivoLogo(null); }} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Empresa</button>
               </div>
@@ -637,8 +657,8 @@ export default function PanelAdmin() {
 
       {/* 🖼️ NUEVO: MODAL ACTUALIZAR LOGO EMPRESA EXISTENTE */}
       {isEditLogoModalOpen && empresaEditandoLogo && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px', color: '#003366' }}>Actualizar Logo: {empresaEditandoLogo.nombre}</h3>
             <form onSubmit={handleActualizarLogo}>
               <div style={{ marginBottom: '15px' }}>
@@ -651,7 +671,7 @@ export default function PanelAdmin() {
                   style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box', marginTop: '5px' }} 
                 />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                 <button type="button" onClick={() => { setIsEditLogoModalOpen(false); setNuevoArchivoLogo(null); setEmpresaEditandoLogo(null); }} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#0083C8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Cambios</button>
               </div>
@@ -662,8 +682,8 @@ export default function PanelAdmin() {
 
       {/* MODAL ASOCIAR CLIENTE A EMPRESA */}
       {isAsociarModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '10px', color: '#17a2b8' }}>Asociar a {empresaDestino}</h3>
             <p style={{ fontSize: '13px', color: '#666', marginBottom: '20px' }}>Selecciona un usuario del sistema para vinculaciones a esta empresa. Una vez vinculado, podrá ver los proyectos de esta marca.</p>
             <form onSubmit={handleAsociarCliente}>
@@ -673,7 +693,7 @@ export default function PanelAdmin() {
                   <option key={u.id} value={u.id}>{u.email} {u.empresa ? `(Actualmente en ${u.empresa})` : '(Sin empresa)'}</option>
                 ))}
               </select>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                 <button type="button" onClick={() => setIsAsociarModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Asociar Cliente</button>
               </div>
@@ -684,8 +704,8 @@ export default function PanelAdmin() {
 
       {/* MODAL CREAR USUARIO */}
       {isCrearUserModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Crear Nuevo Usuario</h3>
             <p style={{ fontSize: '13px', color: '#dc3545', backgroundColor: '#f8d7da', padding: '10px', borderRadius: '4px' }}>
               <strong>Aviso de Supabase:</strong> Al crear un usuario, tu sesión de Admin se cerrará automáticamente. Tendrás que volver a iniciar sesión para configurarlo.
@@ -699,7 +719,7 @@ export default function PanelAdmin() {
                 <label style={{ fontSize: '12px', fontWeight: 'bold' }}>Contraseña (Mínimo 6 caracteres)</label>
                 <input type="text" required value={nuevoUsuarioCredenciales.password} onChange={(e) => setNuevoUsuarioCredenciales({...nuevoUsuarioCredenciales, password: e.target.value})} style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }} />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setIsCrearUserModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Crear Usuario</button>
               </div>
@@ -710,9 +730,9 @@ export default function PanelAdmin() {
 
       {/* MODAL CONFIGURAR PERFIL */}
       {isUserModalOpen && usuarioEditando && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '500px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Configurar Perfil: <span style={{color: '#007bff'}}>{usuarioEditando.email}</span></h3>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Configurar Perfil: <br/><span style={{color: '#007bff', fontSize: '18px'}}>{usuarioEditando.email}</span></h3>
             <form onSubmit={handleGuardarUsuario} style={{ display: 'grid', gap: '15px' }}>
               <div>
                 <label style={{ fontSize: '12px', fontWeight: 'bold', color: '#666' }}>Rol en el Sistema</label>
@@ -734,13 +754,13 @@ export default function PanelAdmin() {
               {usuarioEditando.rol === 'cliente' && (
                 <div style={{ padding: '15px', backgroundColor: '#f8f9fa', border: '1px solid #dee2e6', borderRadius: '4px' }}>
                   <label style={{ fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '10px' }}>Ocultar/Mostrar Gráficas en su Dashboard</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}><input type="checkbox" name="ver_dona" checked={usuarioEditando.vistas_dashboard.ver_dona} onChange={handleCheckboxChange} /> Dona (Promedio Total)</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}><input type="checkbox" name="ver_barras" checked={usuarioEditando.vistas_dashboard.ver_barras} onChange={handleCheckboxChange} /> Barras (Fases)</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}><input type="checkbox" name="ver_tabla" checked={usuarioEditando.vistas_dashboard.ver_tabla} onChange={handleCheckboxChange} /> Tabla de Proyectos</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px' }}><input type="checkbox" name="ver_comentarios" checked={usuarioEditando.vistas_dashboard.ver_comentarios} onChange={handleCheckboxChange} /> Panel de Comentarios / Atrasos</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_dona" checked={usuarioEditando.vistas_dashboard.ver_dona} onChange={handleCheckboxChange} /> Dona (Promedio Total)</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_barras" checked={usuarioEditando.vistas_dashboard.ver_barras} onChange={handleCheckboxChange} /> Barras (Fases)</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_tabla" checked={usuarioEditando.vistas_dashboard.ver_tabla} onChange={handleCheckboxChange} /> Tabla de Proyectos</label>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}><input type="checkbox" name="ver_comentarios" checked={usuarioEditando.vistas_dashboard.ver_comentarios} onChange={handleCheckboxChange} /> Panel de Comentarios / Atrasos</label>
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                 <button type="button" onClick={() => setIsUserModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Cambios</button>
               </div>
@@ -751,16 +771,16 @@ export default function PanelAdmin() {
 
       {/* MODAL CREAR / EDITAR PROYECTO */}
       {(isModalOpen || isEditModalOpen) && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '550px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '550px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px' }}>{isEditModalOpen ? `Editar Proyecto: ${proyectoEditando?.titulo}` : 'Crear Nuevo Proyecto'}</h3>
             <form onSubmit={isEditModalOpen ? handleActualizarProyecto : handleCrearProyecto} style={{ display: 'grid', gap: '15px' }}>
               
               <div style={{ padding: '15px', border: '1px solid #dee2e6', borderRadius: '4px', backgroundColor: '#f8f9fa' }}>
                 <h4 style={{ margin: '0 0 10px 0', fontSize: '14px', color: '#003366' }}>Campos Base Obligatorios</h4>
                 <input type="text" name="titulo" placeholder="Título del Proyecto" value={isEditModalOpen ? proyectoEditando?.titulo : nuevoProyecto.titulo} onChange={isEditModalOpen ? handleEditProyectoChange : handleInputProyectoChange} required style={{ width: '100%', boxSizing:'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', marginBottom: '10px' }} />
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '15px', marginBottom: '10px' }}>
-                  
+                
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px', marginBottom: '10px' }}>
                   {/* Selector Dinamico de Empresa */}
                   <select required name="empresa" value={isEditModalOpen ? (proyectoEditando?.empresa || '') : nuevoProyecto.empresa} onChange={isEditModalOpen ? handleEditProyectoChange : handleInputProyectoChange} style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
                     <option value="">-- Selecciona Empresa --</option>
@@ -769,6 +789,7 @@ export default function PanelAdmin() {
                   
                   <input type="text" name="cede" placeholder="CEDE" value={isEditModalOpen ? proyectoEditando?.cede : nuevoProyecto.cede} onChange={isEditModalOpen ? handleEditProyectoChange : handleInputProyectoChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
                 </div>
+                
                 <select name="estatus" value={isEditModalOpen ? proyectoEditando?.estatus : nuevoProyecto.estatus} onChange={isEditModalOpen ? handleEditProyectoChange : handleInputProyectoChange} style={{ width: '100%', boxSizing:'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
                   <option value="Pendiente inicio">Pendiente inicio</option>
                   <option value="En progreso">En progreso</option>
@@ -778,22 +799,22 @@ export default function PanelAdmin() {
 
               {/* CAMPOS DINÁMICOS CREADOS POR EL USUARIO */}
               <div style={{ padding: '15px', border: '1px dashed #007bff', borderRadius: '4px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                   <h4 style={{ margin: 0, fontSize: '14px', color: '#007bff' }}>Campos Dinámicos (Personalizables)</h4>
                   <button type="button" onClick={agregarCampoDinamico} style={{ padding: '4px 8px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', fontSize: '12px', cursor: 'pointer' }}>+ Agregar Campo</button>
                 </div>
                 {camposDinamicos.length === 0 && <p style={{ fontSize: '12px', color: '#666', fontStyle: 'italic', margin: 0 }}>No has agregado campos extra para este proyecto.</p>}
                 
                 {camposDinamicos.map((campo, index) => (
-                  <div key={index} style={{ display: 'flex', gap: '10px', marginBottom: '10px' }}>
-                    <input type="text" placeholder="Ej. Presupuesto" value={campo.clave} onChange={(e) => actualizarCampoDinamico(index, 'clave', e.target.value)} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '12px' }} />
-                    <input type="text" placeholder="Valor del campo" value={campo.valor} onChange={(e) => actualizarCampoDinamico(index, 'valor', e.target.value)} style={{ flex: 1, padding: '8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '12px' }} />
-                    <button type="button" onClick={() => eliminarCampoDinamico(index)} style={{ backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', padding: '0 10px', cursor: 'pointer' }}>X</button>
+                  <div key={index} style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                    <input type="text" placeholder="Ej. Presupuesto" value={campo.clave} onChange={(e) => actualizarCampoDinamico(index, 'clave', e.target.value)} style={{ flex: 1, minWidth: '120px', padding: '8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '13px' }} />
+                    <input type="text" placeholder="Valor del campo" value={campo.valor} onChange={(e) => actualizarCampoDinamico(index, 'valor', e.target.value)} style={{ flex: 1, minWidth: '120px', padding: '8px', border: '1px solid #ccc', borderRadius: '4px', fontSize: '13px' }} />
+                    <button type="button" onClick={() => eliminarCampoDinamico(index)} style={{ backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', padding: '8px 12px', cursor: 'pointer' }}>X</button>
                   </div>
                 ))}
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" onClick={() => { setIsModalOpen(false); setIsEditModalOpen(false); }} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Proyecto</button>
               </div>
@@ -804,52 +825,54 @@ export default function PanelAdmin() {
 
       {/* MODAL FASES DINAMICAS */}
       {isFasesModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '5px', color: '#003366' }}>Diseñador de Fases del Proyecto</h3>
-            <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#6c757d' }}>Define libremente qué fases aplican exclusivamente para: <strong>{proyectoActivo?.titulo}</strong></p>
+            <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#6c757d' }}>Define libremente qué fases aplican exclusivamente para: <br/><strong>{proyectoActivo?.titulo}</strong></p>
             
             <form onSubmit={handleGuardarFases}>
-              <div style={{ display: 'flex', gap: '10px', marginBottom: '25px', padding: '15px', backgroundColor: '#e9ecef', borderRadius: '4px' }}>
-                <input type="text" placeholder="Escribe el nombre de una nueva fase (Ej. Instalación de Servidores)" value={nuevaFaseNombre} onChange={(e) => setNuevaFaseNombre(e.target.value)} style={{ flex: 1, padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
-                <button type="button" onClick={agregarNuevaFaseLista} style={{ padding: '10px 15px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Agregar a la lista</button>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '25px', padding: '15px', backgroundColor: '#e9ecef', borderRadius: '4px' }}>
+                <input type="text" placeholder="Nueva fase (Ej. Instalación de Servidores)" value={nuevaFaseNombre} onChange={(e) => setNuevaFaseNombre(e.target.value)} style={{ flex: 1, minWidth: '150px', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                <button type="button" onClick={agregarNuevaFaseLista} style={{ padding: '10px 15px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Agregar</button>
               </div>
 
               {fasesForm.length === 0 ? (
                 <p style={{ textAlign: 'center', color: '#666', fontStyle: 'italic' }}>Este proyecto no tiene fases asignadas aún. Escribe una arriba para comenzar.</p>
               ) : (
-                <>
-                  <div style={{ display: 'grid', gridTemplateColumns: '0.5fr 2fr 1fr 1fr', gap: '15px', marginBottom: '10px', fontWeight: 'bold', fontSize: '14px', color: '#333' }}>
-                    <div style={{ textAlign: 'center' }}>Guardar</div>
-                    <div>Nombre de la Fase</div>
-                    <div style={{ textAlign: 'center' }}>% Estimado</div>
-                    <div style={{ textAlign: 'center' }}>% Real</div>
-                  </div>
+                <div style={{ overflowX: 'auto' }}>
+                  <div style={{ minWidth: '500px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '0.5fr 2fr 1fr 1fr', gap: '10px', marginBottom: '10px', fontWeight: 'bold', fontSize: '13px', color: '#333' }}>
+                      <div style={{ textAlign: 'center' }}>Guardar</div>
+                      <div>Nombre de la Fase</div>
+                      <div style={{ textAlign: 'center' }}>% Estimado</div>
+                      <div style={{ textAlign: 'center' }}>% Real</div>
+                    </div>
 
-                  {fasesForm.map((fase, index) => {
-                    const hayAtraso = Number(fase.porcentaje_real) < Number(fase.porcentaje_estimado);
-                    return (
-                      <div key={index} style={{ marginBottom: '15px' }}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '0.5fr 2fr 1fr 1fr', gap: '15px', alignItems: 'center', opacity: fase.aplica ? 1 : 0.5 }}>
-                          <div style={{ textAlign: 'center' }}>
-                            <input type="checkbox" checked={fase.aplica} onChange={(e) => handleFaseChange(index, 'aplica', e.target.checked)} style={{ transform: 'scale(1.5)', cursor: 'pointer' }} title="Desmarcar para eliminar esta fase al guardar"/>
+                    {fasesForm.map((fase, index) => {
+                      const hayAtraso = Number(fase.porcentaje_real) < Number(fase.porcentaje_estimado);
+                      return (
+                        <div key={index} style={{ marginBottom: '15px', paddingBottom: '10px', borderBottom: '1px solid #eee' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: '0.5fr 2fr 1fr 1fr', gap: '10px', alignItems: 'center', opacity: fase.aplica ? 1 : 0.5 }}>
+                            <div style={{ textAlign: 'center' }}>
+                              <input type="checkbox" checked={fase.aplica} onChange={(e) => handleFaseChange(index, 'aplica', e.target.checked)} style={{ transform: 'scale(1.5)', cursor: 'pointer' }} title="Desmarcar para eliminar esta fase al guardar"/>
+                            </div>
+                            <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#003366', textDecoration: fase.aplica ? 'none' : 'line-through', overflowWrap: 'anywhere' }}>{fase.tipo_fase}</div>
+                            <input type="number" min="0" max="100" required={fase.aplica} disabled={!fase.aplica} value={fase.porcentaje_estimado} onChange={(e) => handleFaseChange(index, 'porcentaje_estimado', e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', textAlign: 'center', backgroundColor: fase.aplica ? 'white' : '#e9ecef', width: '100%', boxSizing: 'border-box' }} />
+                            <input type="number" min="0" max="100" required={fase.aplica} disabled={!fase.aplica} value={fase.porcentaje_real} onChange={(e) => handleFaseChange(index, 'porcentaje_real', e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', textAlign: 'center', backgroundColor: fase.aplica ? 'white' : '#e9ecef', width: '100%', boxSizing: 'border-box' }} />
                           </div>
-                          <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#003366', textDecoration: fase.aplica ? 'none' : 'line-through' }}>{fase.tipo_fase}</div>
-                          <input type="number" min="0" max="100" required={fase.aplica} disabled={!fase.aplica} value={fase.porcentaje_estimado} onChange={(e) => handleFaseChange(index, 'porcentaje_estimado', e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', textAlign: 'center', backgroundColor: fase.aplica ? 'white' : '#e9ecef' }} />
-                          <input type="number" min="0" max="100" required={fase.aplica} disabled={!fase.aplica} value={fase.porcentaje_real} onChange={(e) => handleFaseChange(index, 'porcentaje_real', e.target.value)} style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', textAlign: 'center', backgroundColor: fase.aplica ? 'white' : '#e9ecef' }} />
+                          {fase.aplica && hayAtraso && (
+                            <div style={{ marginTop: '8px', paddingLeft: '10%' }}>
+                              <textarea placeholder="Justifica el atraso de esta fase..." required value={fase.comentario} onChange={(e) => handleFaseChange(index, 'comentario', e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #dc3545', fontSize: '12px', boxSizing: 'border-box', minHeight: '40px', resize: 'vertical' }} />
+                            </div>
+                          )}
                         </div>
-                        {fase.aplica && hayAtraso && (
-                          <div style={{ marginTop: '8px', paddingLeft: '35px' }}>
-                            <textarea placeholder="Justifica el atraso de esta fase..." required value={fase.comentario} onChange={(e) => handleFaseChange(index, 'comentario', e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #dc3545', fontSize: '12px', boxSizing: 'border-box', minHeight: '40px', resize: 'vertical' }} />
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </>
+                      )
+                    })}
+                  </div>
+                </div>
               )}
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
                 <button type="button" onClick={() => setIsFasesModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Estructura</button>
               </div>
@@ -860,8 +883,8 @@ export default function PanelAdmin() {
 
       {/* Modal Historial */}
       {isHistorialModalOpen && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-          <div style={{ backgroundColor: 'white', padding: '30px', borderRadius: '8px', width: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '5px', color: '#17a2b8' }}>Bitácora de Historial</h3>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '20px' }}>
               <button type="button" onClick={() => setIsHistorialModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cerrar</button>
