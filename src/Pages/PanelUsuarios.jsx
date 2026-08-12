@@ -31,6 +31,7 @@ export default function PanelUsuarios() {
   const [proyectosExpandidos, setProyectosExpandidos] = useState({})
 
   const [isModalOpen, setIsModalOpen] = useState(false)
+  
   const [nuevoProyecto, setNuevoProyecto] = useState({
     folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
     ciudad: ESTADOS_MEXICO[0], empresa: '', fecha_inicio: '', 
@@ -327,9 +328,16 @@ export default function PanelUsuarios() {
     setNuevaFaseNombre('')
   }
 
+
+
   const handleFaseChange = (index, campo, valor) => {
     const nuevasFases = [...fasesForm]
     nuevasFases[index][campo] = valor
+    if (campo === 'aplica' && valor === false) {
+      nuevasFases[index].porcentaje_estimado = 0
+      nuevasFases[index].porcentaje_real = 0
+      nuevasFases[index].comentario = ''
+    }
     if (campo === 'aplica' && valor === false) {
       nuevasFases[index].porcentaje_estimado = 0
       nuevasFases[index].porcentaje_real = 0
@@ -727,7 +735,12 @@ export default function PanelUsuarios() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
                   {fasesDisponibles.map(fase => (
                     <label key={fase} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
-                      <input type="checkbox" checked={fasesSeleccionadas.includes(fase)} onChange={() => toggleFaseCreacion(fase)} style={{ transform: 'scale(1.2)' }} />
+                      <input 
+                        type="checkbox" 
+                        checked={fasesSeleccionadas.includes(fase)} 
+                        onChange={() => toggleFaseCreacion(fase)} 
+                        style={{ transform: 'scale(1.2)' }} 
+                      />
                       {fase}
                     </label>
                   ))}
@@ -887,7 +900,7 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL HISTORIAL */}
+  
       {isHistorialModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', width: '95%', maxWidth: '850px', maxHeight: '90vh', display: 'flex', flexDirection: 'column' }}>
@@ -972,6 +985,7 @@ export default function PanelUsuarios() {
           </div>
         </div>
       )}
+
 
     </div>
   )
