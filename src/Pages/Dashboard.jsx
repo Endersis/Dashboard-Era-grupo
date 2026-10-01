@@ -58,11 +58,10 @@ const normalizarEstado = (nombreMapa) => {
   return ESTADOS_MEXICO.find(e => e.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() === n) || nombreMapa
 }
 
-// NUEVA LÓGICA DE COLORES CORREGIDA
 const obtenerColorAvance = (avance) => {
-  if (avance <= 20) return '#007bff'; // Azul de 0% a 20%
+  if (avance <= 20) return '#007bff'; // Azul hasta 20%
   if (avance >= 100) return '#28a745'; // Verde al 100%
-  return '#ffc107'; // Amarillo de 21% a 99%
+  return '#ffc107'; // Amarillo
 }
 
 export default function Dashboard({ modoEmbebido = false }) {
@@ -80,6 +79,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   const [vistas, setVistas] = useState({ ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true })
   
   const [macroSeleccionado, setMacroSeleccionado] = useState(null)
+  const [grupoSeleccionado, setGrupoSeleccionado] = useState(null) 
   const [subProyectoGrafica, setSubProyectoGrafica] = useState(null) 
   const [faseInteractiva, setFaseInteractiva] = useState(null)
   
@@ -102,11 +102,11 @@ export default function Dashboard({ modoEmbebido = false }) {
     } catch (err) {
       try {
         const res2 = await fetch("https://raw.githubusercontent.com/isaacvfp/mexico-geojson/master/mexico.json")
-        if (!res2.ok) throw new Error("Error en el espejo alternativo")
+        if (!res2.ok) throw new Error("Error espejo alternativo")
         const data2 = await res2.json()
         setGeoData(data2)
       } catch (errorEspejo) {
-        console.error("No se pudo cargar el mapa de México:", errorEspejo)
+        console.error("No se pudo cargar mapa de México:", errorEspejo)
       }
     } finally {
       setGeoLoading(false)
@@ -147,8 +147,8 @@ export default function Dashboard({ modoEmbebido = false }) {
     navigate('/')
   }
 
+  // 1. Filtrado Base
   let proyectosFiltradosRaw = proyectos;
-  
   if (rolActual !== 'cliente' && empresaSeleccionada !== 'Todas') {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
   }
@@ -156,7 +156,7 @@ export default function Dashboard({ modoEmbebido = false }) {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.ciudad === estadoSeleccionado)
   }
 
-  // REPARAMOS EL BUG: Calculamos el avance de cada proyecto antes de pasarlo al mapa
+  // 2. Pre-calculo de avances de cada frente
   const proyectosFiltrados = proyectosFiltradosRaw.map(p => {
     const fs = fases.filter(f => f.proyecto_id === p.id);
     const tr = fs.reduce((sum, f) => sum + Number(f.porcentaje_real||0), 0);
@@ -164,6 +164,7 @@ export default function Dashboard({ modoEmbebido = false }) {
     return { ...p, avancePromedio: avanceIndividual };
   });
 
+  // 3. Agrupación por Proyecto General (Macroproyecto)
   const macroProyectosMap = proyectosFiltrados.reduce((acc, p) => {
     const key = p.titulo || p.folio || 'Sin Titulo'; 
     if (!acc[key]) {
@@ -173,7 +174,6 @@ export default function Dashboard({ modoEmbebido = false }) {
         subProyectos: [], ciudades: new Set()
       };
     }
-    
     acc[key].subProyectos.push(p);
     if (p.ciudad) acc[key].ciudades.add(p.ciudad);
     return acc;
@@ -187,6 +187,35 @@ export default function Dashboard({ modoEmbebido = false }) {
     return macro;
   });
 
+  // 4. LÓGICA MAESTRA: Extracción de Grupos dentro de un Proyecto General
+  let gruposDelMacro = [];
+  if (macroSeleccionado) {
+    const gruposMap = macroSeleccionado.subProyectos.reduce((acc, sp) => {
+      // Extrae la ultima coincidencia entre paréntesis. Ej: "Sitio 1 (Grupo 4)" -> "Grupo 4"
+      const matches = [...(sp.cede || '').matchAll(/\(([^)]+)\)/g)];
+      const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
+      
+      if (!acc[nombreGrupo]) {
+        acc[nombreGrupo] = { 
+            id: nombreGrupo, nombre: nombreGrupo, subProyectos: [], 
+            avancePromedio: 0, tipo: 'grupo', folio: macroSeleccionado.folio, empresa: macroSeleccionado.empresa 
+        };
+      }
+      acc[nombreGrupo].subProyectos.push(sp);
+      return acc;
+    }, {});
+
+    gruposDelMacro = Object.values(gruposMap).map(g => {
+      const total = g.subProyectos.reduce((sum, p) => sum + p.avancePromedio, 0);
+      g.avancePromedio = g.subProyectos.length > 0 ? Math.round(total / g.subProyectos.length) : 0;
+      return g;
+    });
+
+    // Ordenar alfabéticamente/numéricamente
+    gruposDelMacro.sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {numeric: true}));
+  }
+
+  // 5. Configuración de la Dona
   const totalGlobalFases = fases.filter(f => proyectosFiltrados.map(p=>p.id).includes(f.proyecto_id));
   const totalGlobalReal = totalGlobalFases.reduce((acc, curr) => acc + Number(curr.porcentaje_real || 0), 0)
   const promedioGeneral = totalGlobalFases.length > 0 ? Math.round(totalGlobalReal / totalGlobalFases.length) : 0
@@ -199,10 +228,14 @@ export default function Dashboard({ modoEmbebido = false }) {
     donaAvance = subProyectoGrafica.avancePromedio;
     donaTitulo = `Avance: ${subProyectoGrafica.cede}`;
     donaSubtitulo = `Frente especifico`;
+  } else if (grupoSeleccionado) {
+    donaAvance = grupoSeleccionado.avancePromedio;
+    donaTitulo = `Avance: ${grupoSeleccionado.nombre}`;
+    donaSubtitulo = `Promedio de ${grupoSeleccionado.subProyectos.length} Frentes asignados`;
   } else if (macroSeleccionado) {
     donaAvance = macroSeleccionado.avancePromedio;
     donaTitulo = `Avance: ${macroSeleccionado.titulo}`;
-    donaSubtitulo = `Promedio de ${macroSeleccionado.subProyectos.length} Frentes`;
+    donaSubtitulo = `Promedio de ${macroSeleccionado.subProyectos.length} Frentes totales`;
   }
 
   const donutData = [
@@ -211,6 +244,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   ]
   const COLORS = [obtenerColorAvance(donaAvance), '#e9ecef']
 
+  // 6. Gráfica de Barras Individual
   let barData = []
   if (subProyectoGrafica) {
     const fasesDelSub = fases.filter(f => f.proyecto_id === subProyectoGrafica.id)
@@ -226,6 +260,18 @@ export default function Dashboard({ modoEmbebido = false }) {
   const handleBarClick = (data) => {
     const faseEncontrada = barData.find(b => b.name === data.name)
     setFaseInteractiva(faseEncontrada)
+  }
+
+  // 7. Preparación de la Tabla de Control Dinámica
+  let datosTabla = [];
+  if (estadoSeleccionado !== 'Todos') {
+    datosTabla = proyectosFiltrados.map(p => ({ ...p, tipo: 'frente' }));
+  } else if (grupoSeleccionado) {
+    datosTabla = grupoSeleccionado.subProyectos.map(p => ({ ...p, tipo: 'frente' }));
+  } else if (macroSeleccionado) {
+    datosTabla = gruposDelMacro; // Son tipo 'grupo'
+  } else {
+    datosTabla = macroProyectos.map(m => ({ ...m, tipo: 'macro' }));
   }
 
   let logoMostrar = logoCliente;
@@ -280,7 +326,7 @@ export default function Dashboard({ modoEmbebido = false }) {
             {rolActual !== 'cliente' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
                 <label style={{ fontWeight: 'bold', color: '#17a2b8', fontSize: '14px', whiteSpace: 'nowrap' }}>Empresa:</label>
-                <select value={empresaSeleccionada} onChange={(e) => {setEmpresaSeleccionada(e.target.value); setEstadoSeleccionado('Todos'); setMacroSeleccionado(null); setSubProyectoGrafica(null); setFaseInteractiva(null)}} style={{ padding: '8px', borderRadius: '4px', border: '2px solid #17a2b8', width: '100%', cursor: 'pointer', outline: 'none' }}>
+                <select value={empresaSeleccionada} onChange={(e) => {setEmpresaSeleccionada(e.target.value); setEstadoSeleccionado('Todos'); setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setFaseInteractiva(null)}} style={{ padding: '8px', borderRadius: '4px', border: '2px solid #17a2b8', width: '100%', cursor: 'pointer', outline: 'none' }}>
                   <option value="Todas">-- Todas (Vista Global) --</option>
                   {empresasCatalogo.map(emp => (<option key={emp.nombre} value={emp.nombre}>{emp.nombre}</option>))}
                 </select>
@@ -288,16 +334,21 @@ export default function Dashboard({ modoEmbebido = false }) {
             )}
           </div>
 
-          {/* BANNER ENFOQUE ACTIVO DEL PROYECTO MAESTRO */}
+          {/* BANNER DE NAVEGACIÓN PROFUNDA */}
           {macroSeleccionado && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#e7f3ff', border: '1px solid #b6d4fe', padding: '12px 20px', borderRadius: '8px', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <div>
-                <span style={{ fontSize: '11px', color: '#084298', fontWeight: 'bold', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>Filtro de Proyecto Activo</span>
-                <strong style={{ fontSize: '16px', color: '#003366' }}>{macroSeleccionado.folio ? `[${macroSeleccionado.folio}] ` : ''}{macroSeleccionado.titulo}</strong>
-                <span style={{ fontSize: '13px', color: '#495057', marginLeft: '10px' }}>({macroSeleccionado.subProyectos.length} Frentes activos en el mapa)</span>
+                <span style={{ fontSize: '11px', color: '#084298', fontWeight: 'bold', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>Explorador de Filtros</span>
+                <strong style={{ fontSize: '16px', color: '#003366' }}>
+                  {macroSeleccionado.folio ? `[${macroSeleccionado.folio}] ` : ''}{macroSeleccionado.titulo} 
+                  {grupoSeleccionado ? ` ➔ ${grupoSeleccionado.nombre}` : ''}
+                </strong>
+                <span style={{ fontSize: '13px', color: '#495057', marginLeft: '10px' }}>
+                  ({grupoSeleccionado ? grupoSeleccionado.subProyectos.length : macroSeleccionado.subProyectos.length} Frentes asignados)
+                </span>
               </div>
               <button 
-                onClick={() => { setMacroSeleccionado(null); setSubProyectoGrafica(null); setFaseInteractiva(null); setEstadoSeleccionado('Todos'); }}
+                onClick={() => { setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }}
                 style={{ padding: '8px 14px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
               >
                 Volver a Vista Global
@@ -339,14 +390,18 @@ export default function Dashboard({ modoEmbebido = false }) {
                         const nombreGeo = geo.properties.name || geo.properties.NAME_1 || geo.properties.estado;
                         const nombreLimpio = normalizarEstado(nombreGeo);
                         
-                        // Usamos proyectosFiltrados que ya tiene avancePromedio
                         const proyectosEnEsteEstado = proyectosFiltrados.filter(p => p.ciudad === nombreLimpio);
-                        
                         let colorFill = "#e0e0e0";
 
                         if (subProyectoGrafica) {
                             if (nombreLimpio === subProyectoGrafica.ciudad) {
                                colorFill = obtenerColorAvance(subProyectoGrafica.avancePromedio);
+                            }
+                        } else if (grupoSeleccionado) {
+                            const frentesGrupo = grupoSeleccionado.subProyectos.filter(sp => sp.ciudad === nombreLimpio);
+                            if (frentesGrupo.length > 0) {
+                                const avg = Math.round(frentesGrupo.reduce((sum, p) => sum + p.avancePromedio, 0) / frentesGrupo.length);
+                                colorFill = obtenerColorAvance(avg);
                             }
                         } else if (macroSeleccionado) {
                             if (macroSeleccionado.estadosArray.includes(nombreLimpio)) {
@@ -377,8 +432,8 @@ export default function Dashboard({ modoEmbebido = false }) {
                               }
                               setSubProyectoGrafica(null);
                               setFaseInteractiva(null);
-                              // Si el usuario clica el mapa, salimos del enfoque de un macroproyecto para ver todo el estado
                               setMacroSeleccionado(null); 
+                              setGrupoSeleccionado(null);
                             }}
                             style={{
                               default: { fill: colorFill, stroke: "#FFF", strokeWidth: 0.8, outline: "none", cursor: proyectosEnEsteEstado.length > 0 ? "pointer" : "default" },
@@ -419,10 +474,10 @@ export default function Dashboard({ modoEmbebido = false }) {
 
             <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', maxHeight: '350px', overflowY: 'auto' }}>
               
-              {!macroSeleccionado && !subProyectoGrafica ? (
+              {!macroSeleccionado && !subProyectoGrafica && estadoSeleccionado === 'Todos' ? (
                 <>
                   <h3 style={{ marginBottom: '5px', color: '#333', fontSize: '16px' }}>Proyectos Generales</h3>
-                  <p style={{ fontSize: '13px', color: '#007bff', margin: '0 0 15px 0', fontWeight: 'bold' }}>Haz clic en un proyecto para desglosar sus frentes</p>
+                  <p style={{ fontSize: '13px', color: '#007bff', margin: '0 0 15px 0', fontWeight: 'bold' }}>Haz clic en un proyecto para desglosar sus grupos y frentes</p>
                   
                   {macroProyectos.length === 0 ? (
                     <p style={{ color: '#6c757d' }}>No hay proyectos para mostrar.</p>
@@ -431,12 +486,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                       {macroProyectos.map(macro => (
                         <div 
                           key={macro.id} 
-                          onClick={() => { 
-                            setMacroSeleccionado(macro); 
-                            setSubProyectoGrafica(null); 
-                            setFaseInteractiva(null); 
-                            setEstadoSeleccionado('Todos'); 
-                          }} 
+                          onClick={() => { setMacroSeleccionado(macro); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }} 
                           style={{ padding: '12px', border: '1px solid #dee2e6', borderRadius: '8px', cursor: 'pointer', backgroundColor: 'white', transition: 'all 0.2s' }}
                           onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f4faff'}
                           onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'white'}
@@ -459,14 +509,56 @@ export default function Dashboard({ modoEmbebido = false }) {
                     </div>
                   )}
                 </>
-              ) : (
+              ) : macroSeleccionado && !grupoSeleccionado && !subProyectoGrafica && estadoSeleccionado === 'Todos' ? (
                 <>
-                  <h3 style={{ marginBottom: '5px', color: '#333', fontSize: '16px' }}>Tarjetas de Frentes / Regiones</h3>
-                  <p style={{ fontSize: '13px', color: '#007bff', margin: '0 0 15px 0', fontWeight: 'bold' }}>Haz clic en un frente para ver su grafica detallada</p>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                     <div>
+                       <h3 style={{ margin: '0 0 5px 0', color: '#333', fontSize: '16px' }}>Avance por Grupos</h3>
+                       <p style={{ fontSize: '13px', color: '#007bff', margin: 0, fontWeight: 'bold' }}>Haz clic en un grupo para ver sus frentes</p>
+                     </div>
+                  </div>
                   
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-                    {/* SI SELECCIONAMOS UN ESTADO EN EL MAPA, MOSTRAMOS LOS FRENTES DE ESE ESTADO. SINO, LOS DEL MACROPROYECTO */}
-                    {(estadoSeleccionado !== 'Todos' ? proyectosFiltrados : macroSeleccionado?.subProyectos || [subProyectoGrafica]).map(sp => {
+                    {gruposDelMacro.map(g => (
+                      <div 
+                        key={g.id} 
+                        onClick={() => { setGrupoSeleccionado(g); setEstadoSeleccionado('Todos'); }}
+                        style={{ padding: '12px', border: '1px solid #dee2e6', borderRadius: '8px', cursor: 'pointer', backgroundColor: 'white', transition: 'all 0.2s', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = '#f8f9fa'}
+                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = 'white'}
+                      >
+                        <div>
+                          <strong style={{ fontSize: '13px', color: '#333', display: 'block', marginBottom: '4px' }}>{g.nombre}</strong>
+                          <span style={{ fontSize: '11px', color: '#666', display: 'block', marginBottom: '8px' }}>{g.subProyectos.length} Frentes asignados</span>
+                        </div>
+                        <div>
+                          <div style={{ width: '100%', backgroundColor: '#e9ecef', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
+                            <div style={{ width: `${g.avancePromedio}%`, backgroundColor: obtenerColorAvance(g.avancePromedio), height: '100%' }}></div>
+                          </div>
+                          <div style={{ textAlign: 'right', fontSize: '11px', fontWeight: 'bold', color: obtenerColorAvance(g.avancePromedio), marginTop: '5px' }}>
+                            {g.avancePromedio}%
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
+                    <div>
+                      <h3 style={{ margin: '0 0 5px 0', color: '#333', fontSize: '16px' }}>Tarjetas de Frentes / Regiones</h3>
+                      <p style={{ fontSize: '13px', color: '#007bff', margin: 0, fontWeight: 'bold' }}>Haz clic en un frente para ver su grafica detallada</p>
+                    </div>
+                    {grupoSeleccionado && !subProyectoGrafica && estadoSeleccionado === 'Todos' && (
+                      <button onClick={() => setGrupoSeleccionado(null)} style={{ padding: '6px 12px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>
+                        Volver a Grupos
+                      </button>
+                    )}
+                  </div>
+                  
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                    {(estadoSeleccionado !== 'Todos' ? proyectosFiltrados : grupoSeleccionado ? grupoSeleccionado.subProyectos : subProyectoGrafica ? [subProyectoGrafica] : []).map(sp => {
                       const isSpSelected = subProyectoGrafica?.id === sp.id;
                       return (
                         <div 
@@ -548,46 +640,52 @@ export default function Dashboard({ modoEmbebido = false }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '15px', marginBottom: '15px' }}>
                 <div>
                   <h3 style={{ marginBottom: '5px', marginTop: 0, color: '#333' }}>Listado de Control</h3>
-                  <p style={{ fontSize: '13px', color: '#666', margin: '0' }}>Resumen administrativo</p>
+                  <p style={{ fontSize: '13px', color: '#666', margin: '0' }}>Resumen administrativo dinámico</p>
                 </div>
                 
                 <div style={{ backgroundColor: '#fff3cd', color: '#856404', padding: '10px 15px', borderRadius: '4px', fontSize: '12px', borderLeft: '4px solid #ffeeba', maxWidth: '450px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span><strong>Nota:</strong> Para mas detalle consulte el cronograma oficial. Aqui se visualiza el avance general.</span>
+                  <span><strong>Nota:</strong> Haz clic en cualquier fila para explorar a mayor profundidad el avance.</span>
                 </div>
               </div>
 
-              {macroProyectos.length === 0 ? (
-                <p style={{ color: '#6c757d' }}>No hay proyectos para mostrar.</p>
+              {datosTabla.length === 0 ? (
+                <p style={{ color: '#6c757d' }}>No hay datos para mostrar.</p>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
                     <thead>
                       <tr style={{ backgroundColor: '#f8f9fa', borderBottom: '2px solid #dee2e6', textAlign: 'left' }}>
-                        <th style={{ padding: '12px' }}>Proyecto General</th>
-                        <th style={{ padding: '12px' }}>Empresa</th>
-                        <th style={{ padding: '12px' }}>Alcance Regional</th>
-                        <th style={{ padding: '12px' }}>Avance Global</th>
-                        <th style={{ padding: '12px', textAlign: 'center' }}>Reportes</th>
+                        <th style={{ padding: '12px' }}>
+                          {estadoSeleccionado !== 'Todos' || grupoSeleccionado ? 'Frente / Sucursal' : (macroSeleccionado && !grupoSeleccionado ? 'Grupos de Operacion' : 'Proyecto General')}
+                        </th>
+                        <th style={{ padding: '12px' }}>
+                          {macroSeleccionado && !grupoSeleccionado ? 'N. Frentes en Grupo' : 'Empresa Responsable'}
+                        </th>
+                        <th style={{ padding: '12px' }}>
+                          {estadoSeleccionado !== 'Todos' || grupoSeleccionado ? 'Estado (Ubicacion)' : 'Alcance Geografico'}
+                        </th>
+                        <th style={{ padding: '12px' }}>Avance Actual</th>
+                        <th style={{ padding: '12px', textAlign: 'center' }}>Reportes Documentales</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {(estadoSeleccionado !== 'Todos' ? proyectosFiltrados : macroProyectos).map((macro) => {
-                        // Si filtramos por estado, la tabla muestra frentes, sino muestra macroproyectos
-                        const isSelected = macroSeleccionado?.id === macro.id || subProyectoGrafica?.id === macro.id;
-                        const esMacro = macro.subProyectos !== undefined;
+                      {datosTabla.map((fila) => {
+                        const isSelected = macroSeleccionado?.id === fila.id || subProyectoGrafica?.id === fila.id || grupoSeleccionado?.id === fila.id;
                         
                         return (
                           <tr 
-                            key={macro.id} 
+                            key={fila.id} 
                             onClick={() => {
-                              if (esMacro) {
-                                setMacroSeleccionado(macro);
+                              if (fila.tipo === 'macro') {
+                                setMacroSeleccionado(fila);
+                                setGrupoSeleccionado(null);
                                 setSubProyectoGrafica(null);
-                                setFaseInteractiva(null);
                                 setEstadoSeleccionado('Todos');
-                              } else {
-                                setSubProyectoGrafica(macro);
-                                setFaseInteractiva(null);
+                              } else if (fila.tipo === 'grupo') {
+                                setGrupoSeleccionado(fila);
+                                setSubProyectoGrafica(null);
+                              } else if (fila.tipo === 'frente') {
+                                setSubProyectoGrafica(fila);
                               }
                               window.scrollTo({ top: 0, behavior: 'smooth' }); 
                             }}
@@ -596,28 +694,55 @@ export default function Dashboard({ modoEmbebido = false }) {
                             onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.backgroundColor = 'transparent' }}
                           >
                             <td style={{ padding: '10px', textAlign: 'left' }}>
-                                <strong style={{ color: '#007bff' }}>{macro.folio}</strong><br/>
-                                <span style={{ fontWeight: 'bold', color: '#333' }}>{esMacro ? macro.titulo : macro.cede}</span>
-                            </td>
-                            <td style={{ padding: '10px', textAlign: 'left' }}>{macro.empresa}</td>
-                            <td style={{ padding: '10px', textAlign: 'left' }}>
-                                {esMacro ? (
+                                {fila.tipo === 'macro' && (
                                   <>
-                                    <span style={{ fontSize: '12px', color: '#666' }}>{macro.subProyectos.length} Frentes</span><br/>
-                                    <span style={{ fontSize: '11px', color: '#888' }}>{macro.estadosArray.length} Estado(s)</span>
+                                    <strong style={{ color: '#007bff' }}>{fila.folio}</strong><br/>
+                                    <span style={{ fontWeight: 'bold', color: '#333' }}>{fila.titulo}</span>
                                   </>
-                                ) : (
-                                  <span style={{ fontSize: '12px', color: '#666' }}>{macro.ciudad}</span>
+                                )}
+                                {fila.tipo === 'grupo' && (
+                                  <>
+                                    <strong style={{ color: '#007bff' }}>{fila.folio}</strong><br/>
+                                    <span style={{ fontWeight: 'bold', color: '#333' }}>{fila.nombre}</span>
+                                  </>
+                                )}
+                                {fila.tipo === 'frente' && (
+                                  <>
+                                    <strong style={{ color: '#007bff' }}>{fila.folio}</strong><br/>
+                                    <span style={{ fontWeight: 'bold', color: '#333' }}>{fila.cede}</span>
+                                  </>
                                 )}
                             </td>
                             <td style={{ padding: '10px', textAlign: 'left' }}>
-                              <span style={{ padding: '4px 8px', borderRadius: '4px', fontSize: '12px', backgroundColor: obtenerColorAvance(macro.avancePromedio), color: 'white', fontWeight: 'bold' }}>
-                                {macro.avancePromedio}%
+                               {fila.tipo === 'grupo' ? `${fila.subProyectos.length} Frentes asignados` : fila.empresa}
+                            </td>
+                            <td style={{ padding: '10px', textAlign: 'left' }}>
+                                {fila.tipo === 'macro' && (
+                                  <>
+                                    <span style={{ fontSize: '12px', color: '#666' }}>{fila.subProyectos.length} Frentes totales</span><br/>
+                                    <span style={{ fontSize: '11px', color: '#888' }}>{fila.estadosArray.length} Estado(s)</span>
+                                  </>
+                                )}
+                                {fila.tipo === 'grupo' && (
+                                  <>
+                                    <span style={{ fontSize: '12px', color: '#666' }}>Distribucion Regional</span><br/>
+                                    <span style={{ fontSize: '11px', color: '#888' }}>
+                                      {new Set(fila.subProyectos.map(s => s.ciudad)).size} Estado(s)
+                                    </span>
+                                  </>
+                                )}
+                                {fila.tipo === 'frente' && (
+                                  <span style={{ fontSize: '12px', color: '#666' }}>{fila.ciudad}</span>
+                                )}
+                            </td>
+                            <td style={{ padding: '10px', textAlign: 'left' }}>
+                              <span style={{ padding: '4px 8px', borderRadius: '4px', fontSize: '12px', backgroundColor: obtenerColorAvance(fila.avancePromedio), color: (fila.avancePromedio > 20 && fila.avancePromedio < 100) ? '#333' : 'white', fontWeight: 'bold' }}>
+                                {fila.avancePromedio}%
                               </span>
                             </td>
                             <td style={{ padding: '12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-                              {macro.url_reportes ? (
-                                <a href={macro.url_reportes.startsWith('http') ? macro.url_reportes : `https://${macro.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
+                              {fila.url_reportes ? (
+                                <a href={fila.url_reportes.startsWith('http') ? fila.url_reportes : `https://${fila.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
                               ) : (
                                 <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin enlace</span>
                               )}

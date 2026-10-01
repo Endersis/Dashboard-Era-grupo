@@ -32,6 +32,8 @@ export default function PanelUsuarios() {
   const [proyectosExpandidos, setProyectosExpandidos] = useState({})
 
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isCreatingFrente, setIsCreatingFrente] = useState(false) // ESTADO PARA CONTROLAR LA VISTA MINIMALISTA
+  
   const [nuevoProyecto, setNuevoProyecto] = useState({
     folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
     ciudad: ESTADOS_MEXICO[0], empresa: '', fecha_inicio: '', 
@@ -233,7 +235,7 @@ export default function PanelUsuarios() {
             await supabase.from('historial_fases').insert(fasesMasivas)
           }
 
-          alert(`Exito. Se importaron ${proyectosValidos.length} proyectos correctamente.`)
+          alert(`Exito. Se importaron ${proyectosValidos.length} frentes correctamente.`)
           fetchUsuarioYProyectos() 
         } catch (error) {
           alert("Hubo un error de base de datos:\n" + error.message)
@@ -246,15 +248,13 @@ export default function PanelUsuarios() {
   }
 
   const handleInputChange = (e) => setNuevoProyecto({ ...nuevoProyecto, [e.target.name]: e.target.value })
+  const handleEditChange = (e) => setProyectoEditando({ ...proyectoEditando, [e.target.name]: e.target.value })
 
   const toggleFaseCreacion = (fase) => {
-    if (fasesSeleccionadas.includes(fase)) {
-      setFasesSeleccionadas(fasesSeleccionadas.filter(f => f !== fase))
-    } else {
-      setFasesSeleccionadas([...fasesSeleccionadas, fase])
-    }
+    if (fasesSeleccionadas.includes(fase)) setFasesSeleccionadas(fasesSeleccionadas.filter(f => f !== fase))
+    else setFasesSeleccionadas([...fasesSeleccionadas, fase])
   }
-
+  
   const agregarFasePersonalizada = () => {
     if (!nuevaFaseNombre.trim()) return;
     const faseLimpia = nuevaFaseNombre.trim();
@@ -265,11 +265,52 @@ export default function PanelUsuarios() {
     setNuevaFaseNombre('');
   }
 
+  // --- ABRIR MODAL EN BLANCO (CREAR PROYECTO GENERAL) ---
+  const abrirModalNuevoProyectoBlanco = () => {
+    setNuevoProyecto({
+      folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
+      ciudad: ESTADOS_MEXICO[0], empresa: '', fecha_inicio: '', 
+      fecha_corte: '', prioridad: 'Media', dependencia: '', email_cliente: '', url_reportes: ''
+    });
+    setFasesDisponibles(TIPOS_FASES);
+    setFasesSeleccionadas(TIPOS_FASES);
+    setNuevaFaseNombre('');
+    setIsCreatingFrente(false); // Indicamos que mostrará TODOS los campos
+    setIsModalOpen(true);
+  }
+
+  // --- ABRIR MODAL PRE-LLENADO (AÑADIR FRENTE A UN PROYECTO) ---
+  const abrirModalNuevoFrentePrellenado = (subProyectos) => {
+    const base = subProyectos[0];
+    setNuevoProyecto({
+      folio: base.folio || '',
+      titulo: base.titulo || '',
+      empresa: base.empresa || '',
+      email_cliente: base.email_cliente || 'sin_correo@cliente.com',
+      responsable: base.responsable || 'Por asignar',
+      url_reportes: base.url_reportes || '',
+      prioridad: base.prioridad || 'Media',
+      dependencia: base.dependencia || '',
+      // Campos a llenar por el usuario para este frente:
+      cede: '',
+      estatus: 'Pendiente inicio',
+      ciudad: ESTADOS_MEXICO[0],
+      fecha_inicio: '',
+      fecha_corte: ''
+    });
+    setFasesDisponibles(TIPOS_FASES);
+    setFasesSeleccionadas(TIPOS_FASES);
+    setNuevaFaseNombre('');
+    setIsCreatingFrente(true); // Indicamos que ocultará los campos ya llenos
+    setIsModalOpen(true);
+  };
+
   const handleCrearProyecto = async (e) => {
     e.preventDefault()
     try {
-      const { data: proyectoCreado, error } = await supabase.from('proyectos')
-        .insert([{ ...nuevoProyecto, creado_por: usuarioActual.id }]).select()
+      // El objeto nuevoProyecto ya tiene en su interior TODO (incluso lo oculto)
+      const { data: proyectoCreado, error } = await supabase.from('proyectos').insert([{ ...nuevoProyecto, creado_por: usuarioActual?.id || null }]).select()
+      
       if (error) throw error
 
       const idNuevoProyecto = proyectoCreado[0].id
@@ -283,18 +324,11 @@ export default function PanelUsuarios() {
       }
 
       setIsModalOpen(false)
-      setNuevoProyecto({
-        folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
-        ciudad: ESTADOS_MEXICO[0], empresa: '', fecha_inicio: '', 
-        fecha_corte: '', prioridad: 'Media', dependencia: '', email_cliente: '', url_reportes: ''
-      })
-      setFasesDisponibles(TIPOS_FASES)
-      setFasesSeleccionadas(TIPOS_FASES)
-      setNuevaFaseNombre('')
       fetchUsuarioYProyectos()
-      alert('Proyecto y Fases creados con exito')
+      alert('Frente de proyecto guardado con exito')
     } catch (error) {
-      alert('Hubo un error al crear el proyecto. Verifica los campos.')
+      console.error("Error al crear:", error)
+      alert('Error de base de datos: ' + error.message)
     }
   }
 
@@ -302,7 +336,6 @@ export default function PanelUsuarios() {
     setProyectoEditando({ ...proyecto })
     setIsEditModalOpen(true)
   }
-  const handleEditChange = (e) => setProyectoEditando({ ...proyectoEditando, [e.target.name]: e.target.value })
 
   const handleActualizarProyecto = async (e) => {
     e.preventDefault()
@@ -311,14 +344,15 @@ export default function PanelUsuarios() {
       if (error) throw error
       setIsEditModalOpen(false)
       fetchUsuarioYProyectos() 
-      alert('Proyecto actualizado con exito')
+      alert('Frente actualizado con exito')
     } catch (error) {
-      alert('Hubo un error al actualizar el proyecto.')
+      console.error("Error al actualizar:", error)
+      alert('Error de base de datos: ' + error.message)
     }
   }
 
   const handleEliminarProyecto = async (id_proyecto) => {
-    const confirmar = window.confirm('¿Estas seguro de que deseas eliminar este proyecto?')
+    const confirmar = window.confirm('¿Estas seguro de que deseas eliminar este frente especifico? Los datos se borraran permanentemente.')
     if (!confirmar) return
     try {
       await supabase.from('historial_fases').delete().eq('proyecto_id', id_proyecto)
@@ -326,19 +360,18 @@ export default function PanelUsuarios() {
       const { error } = await supabase.from('proyectos').delete().eq('id', id_proyecto)
       if (error) throw error
       fetchUsuarioYProyectos()
-      alert('Proyecto eliminado con exito.')
     } catch (error) {
-      alert('Hubo un error al eliminar el proyecto.')
+      alert('Error al eliminar el proyecto: ' + error.message)
     }
   }
 
-  const handleEliminarPorEmpresa = async (nombreEmpresa) => {
-    const confirmar = window.confirm(`ADVERTENCIA:\n\n¿Estas seguro de que deseas ELIMINAR TODOS los proyectos de la empresa "${nombreEmpresa}"?\n\nEsta accion borrara tambien todas sus fases e historiales de forma permanente.`);
+  const handleEliminarMacroProyecto = async (nombreEmpresa, tituloMacro) => {
+    const confirmar = window.confirm(`ADVERTENCIA:\n\n¿Estas seguro de que deseas ELIMINAR el proyecto general "${tituloMacro}" y TODOS sus frentes?\n\nEsta accion borrara de forma permanente sus fases e historiales.`);
     if (!confirmar) return
 
     try {
-      const proyectosDeEmpresa = proyectos.filter(p => (p.empresa || 'Sin Empresa') === nombreEmpresa)
-      const idsProyectos = proyectosDeEmpresa.map(p => p.id)
+      const frentesDelMacro = proyectos.filter(p => (p.empresa || 'Sin Empresa') === nombreEmpresa && p.titulo === tituloMacro)
+      const idsProyectos = frentesDelMacro.map(p => p.id)
 
       if (idsProyectos.length === 0) return
 
@@ -349,13 +382,12 @@ export default function PanelUsuarios() {
       if (error) throw error
       
       fetchUsuarioYProyectos()
-      alert(`Se eliminaron los proyectos de la empresa ${nombreEmpresa} con exito.`)
+      alert(`Se elimino el proyecto "${tituloMacro}" con exito.`)
     } catch (error) {
-      alert('Hubo un error al eliminar los proyectos: ' + error.message)
+      alert('Hubo un error al eliminar el proyecto general: ' + error.message)
     }
   }
 
-  // --- FASES COMPARTIDO ---
   const agregarNuevaFaseLista = () => {
     if(!nuevaFaseNombre.trim()) return;
     setFasesForm([...fasesForm, { tipo_fase: nuevaFaseNombre, porcentaje_estimado: 0, porcentaje_real: 0, comentario: '', aplica: true }])
@@ -373,10 +405,9 @@ export default function PanelUsuarios() {
     setFasesForm(nuevasFases)
   }
 
-  // --- FASES INDIVIDUALES ---
-  const abrirModalFases = async (proyecto) => {
-    setProyectoActivo(proyecto)
-    const { data: fasesGuardadas } = await supabase.from('fases').select('*').eq('proyecto_id', proyecto.id).order('id', { ascending: true })
+  const abrirModalFases = async (proyectoRegion) => {
+    setProyectoActivo(proyectoRegion)
+    const { data: fasesGuardadas } = await supabase.from('fases').select('*').eq('proyecto_id', proyectoRegion.id).order('id', { ascending: true })
     const fasesPreparadas = fasesGuardadas ? fasesGuardadas.map(f => ({ ...f, aplica: true })) : []
     setFasesForm(fasesPreparadas)
     setNuevaFaseNombre('') 
@@ -389,14 +420,12 @@ export default function PanelUsuarios() {
       const fasesAInsertar = fasesForm.filter(f => f.aplica === true).map(f => {
         const pReal = Number(f.porcentaje_real) || 0;
         const pEst = Number(f.porcentaje_estimado) || 0;
-        const comentarioLimpio = pReal >= pEst ? '' : (f.comentario || '');
-
         return {
           proyecto_id: proyectoActivo.id,
           tipo_fase: f.tipo_fase,
           porcentaje_estimado: pEst,
           porcentaje_real: pReal,
-          comentario: comentarioLimpio
+          comentario: pReal >= pEst ? '' : (f.comentario || '')
         }
       })
 
@@ -405,20 +434,18 @@ export default function PanelUsuarios() {
       if (fasesAInsertar.length > 0) {
         const { error: errorFases } = await supabase.from('fases').insert(fasesAInsertar)
         if (errorFases) throw errorFases
-
         const { error: errorHistorial } = await supabase.from('historial_fases').insert(fasesAInsertar)
         if (errorHistorial) throw errorHistorial
       }
 
       setIsFasesModalOpen(false)
-      alert('Estructura y avances guardados con exito')
+      alert('Avance individual guardado con exito')
       fetchUsuarioYProyectos()
     } catch (error) {
       alert('Error al guardar fases: ' + error.message)
     }
   }
 
-  // --- FASES MASIVAS (CARPETA) ---
   const abrirModalFasesMasivo = async (subProyectos, tituloProyecto) => {
     setMacroActivoData({ subProyectos, tituloProyecto })
     const primerSub = subProyectos[0]
@@ -477,11 +504,10 @@ export default function PanelUsuarios() {
     }
   }
 
-  // --- HISTORIAL ---
-  const abrirModalHistorial = async (proyecto) => {
-    setProyectoActivo(proyecto)
+  const abrirModalHistorial = async (proyectoRegion) => {
+    setProyectoActivo(proyectoRegion)
     try {
-      const { data, error } = await supabase.from('historial_fases').select('*').eq('proyecto_id', proyecto.id).order('fecha_registro', { ascending: false })
+      const { data, error } = await supabase.from('historial_fases').select('*').eq('proyecto_id', proyectoRegion.id).order('fecha_registro', { ascending: false })
       if (error) throw error
       setHistorialDatos(data || [])
       setIsHistorialModalOpen(true)
@@ -491,17 +517,12 @@ export default function PanelUsuarios() {
   }
 
   const handleBorrarHistorial = async () => {
-    const confirmar = window.confirm('¿Estas seguro de que deseas borrar todo el historial de este proyecto? Esta accion es irreversible.');
+    const confirmar = window.confirm('¿Estas seguro de que deseas borrar todo el historial de este proyecto?');
     if (!confirmar) return;
 
     try {
-      const { error } = await supabase
-        .from('historial_fases')
-        .delete()
-        .eq('proyecto_id', proyectoActivo.id);
-
+      const { error } = await supabase.from('historial_fases').delete().eq('proyecto_id', proyectoActivo.id);
       if (error) throw error;
-
       setHistorialDatos([]); 
       alert('Historial borrado con exito.');
     } catch (error) {
@@ -533,14 +554,10 @@ export default function PanelUsuarios() {
 
   const proyectosFiltradosBusqueda = proyectos.filter(p => {
     if (!busquedaFolio) return true;
-    const termino = busquedaFolio.toLowerCase();
-    return (
-      (p.folio && p.folio.toLowerCase().includes(termino)) || 
-      (p.titulo && p.titulo.toLowerCase().includes(termino))
-    );
+    const t = busquedaFolio.toLowerCase();
+    return (p.folio?.toLowerCase().includes(t) || p.titulo?.toLowerCase().includes(t));
   });
 
-  // RESTAURACIÓN DE LA DOBLE AGRUPACIÓN: Empresa -> Titulo
   const proyectosAgrupados = proyectosFiltradosBusqueda.reduce((acc, p) => {
     const emp = p.empresa || 'Sin Empresa';
     const macro = p.titulo || 'Proyecto Sin Nombre';
@@ -569,7 +586,7 @@ export default function PanelUsuarios() {
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', gap: '15px' }}>
         
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
-          <h2 style={{ margin: 0, fontSize: '20px', color: '#333' }}>Portal Operativo (Usuarios)</h2>
+          <h2 style={{ margin: 0, fontSize: '20px', color: '#333' }}>Portal Operativo</h2>
           
           <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', backgroundColor: '#e9ecef', padding: '4px', borderRadius: '6px' }}>
             <button 
@@ -632,14 +649,13 @@ export default function PanelUsuarios() {
                       {isImporting ? 'Subiendo...' : 'Importar CSV'}
                     </button>
 
-                    <button onClick={() => setIsModalOpen(true)} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                    <button onClick={abrirModalNuevoProyectoBlanco} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
                       + Nuevo Proyecto
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* CONTENEDOR TIPO ACORDEÓN: EMPRESA -> MACRO PROYECTO -> FRENTES */}
               <div style={{ marginTop: '20px' }}>
                 {Object.keys(proyectosAgrupados).length === 0 ? (
                   <p style={{ textAlign: 'center', padding: '20px', color: '#6c757d', backgroundColor: 'white', borderRadius: '8px' }}>No se encontraron proyectos.</p>
@@ -650,7 +666,6 @@ export default function PanelUsuarios() {
                       <div onClick={() => toggleEmpresa(empresa)} style={{ backgroundColor: '#003366', color: 'white', padding: '15px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
                         <h3 style={{ margin: 0, fontSize: '18px' }}>Empresa: {empresa}</h3>
                         <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                          <button onClick={(e) => { e.stopPropagation(); handleEliminarPorEmpresa(empresa); }} style={{ padding: '6px 12px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Empresa</button>
                           <span style={{ fontSize: '18px', fontWeight: 'bold' }}>{empresasExpandidas[empresa] ? 'Ocultar' : 'Expandir'}</span>
                         </div>
                       </div>
@@ -665,8 +680,11 @@ export default function PanelUsuarios() {
                                   <h4 style={{ margin: 0, fontSize: '15px' }}>[{subProyectos[0].folio}] {macroNombre} <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal', marginLeft: '5px' }}>({subProyectos.length} Frentes)</span></h4>
                                 </div>
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <button onClick={(e) => { e.stopPropagation(); abrirModalNuevoFrentePrellenado(subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>+ Añadir Frente</button>
                                   <button onClick={(e) => { e.stopPropagation(); abrirModalFasesMasivo(subProyectos, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Aplicar Fases a Todo el Proyecto</button>
                                   <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Configurar Enlace</button>
+                                  <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Proyecto General</button>
+                                  
                                   <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '10px' }}>{proyectosExpandidos[`${empresa}-${macroNombre}`] ? 'Ocultar frentes' : 'Ver frentes'}</span>
                                 </div>
                               </div>
@@ -697,7 +715,7 @@ export default function PanelUsuarios() {
                                                   <button onClick={() => abrirModalEditar(p)} style={{ padding: '5px 8px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Editar</button>
                                                   <button onClick={() => abrirModalFases(p)} style={{ padding: '5px 8px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>Fases</button>
                                                   <button onClick={() => abrirModalHistorial(p)} style={{ padding: '5px 8px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Historial</button>
-                                                  <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '5px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Borrar</button>
+                                                  <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '5px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Borrar Frente</button>
                                                 </div>
                                             </td>
                                           </tr>
@@ -720,7 +738,7 @@ export default function PanelUsuarios() {
         </>
       )}
 
-      {/* MODAL PARA ENLACE MASIVO */}
+      {/* MODAL ENLACE MASIVO */}
       {modalLinkInfo.isOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1100 }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -745,43 +763,91 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL CREAR NUEVO FRENTE */}
+      {/* MODAL CREAR NUEVO FRENTE (O PROYECTO NUEVO) MINIMALISTA */}
       {isModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
-            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Crear Nuevo Frente</h3>
+            <h3 style={{ marginTop: 0, marginBottom: '20px' }}>
+              {isCreatingFrente ? 'Añadir Frente a Proyecto Existente' : 'Crear Nuevo Proyecto General'}
+            </h3>
+            
             <form onSubmit={handleCrearProyecto} style={{ display: 'grid', gap: '15px' }}>
+              
               <div style={{ display: 'grid', gap: '15px', padding: '15px', border: '1px solid #ccc', borderRadius: '4px', backgroundColor: '#f8f9fa' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
-                  <div>
-                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Folio del Proyecto</label>
-                    <input type="text" name="folio" placeholder="Folio" value={nuevoProyecto.folio} onChange={handleInputChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }} />
+                
+                {/* SI ESTAMOS AGREGANDO FRENTE, SOLO MOSTRAMOS UNA ETIQUETA INFORMATIVA Y OCULTAMOS LOS INPUTS */}
+                {isCreatingFrente && (
+                  <div style={{ marginBottom: '10px', padding: '10px', backgroundColor: '#e7f3ff', borderRadius: '4px', border: '1px solid #b6d4fe' }}>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#084298' }}>
+                      <strong>Se agregará al Proyecto:</strong> [{nuevoProyecto.folio}] {nuevoProyecto.titulo} <br/>
+                      <strong>Empresa:</strong> {nuevoProyecto.empresa}
+                    </p>
                   </div>
-                  <div>
-                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Titulo Proyecto General</label>
-                    <input type="text" name="titulo" placeholder="Titulo" value={nuevoProyecto.titulo} onChange={handleInputChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }} />
-                  </div>
-                </div>
+                )}
+
+                {/* SI ESTAMOS CREANDO DE CERO, MOSTRAMOS TODOS LOS CAMPOS */}
+                {!isCreatingFrente && (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
+                      <div>
+                        <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Folio del Proyecto</label>
+                        <input type="text" name="folio" placeholder="Folio" value={nuevoProyecto.folio} onChange={handleInputChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }} />
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Titulo Proyecto General</label>
+                        <input type="text" name="titulo" placeholder="Titulo" value={nuevoProyecto.titulo} onChange={handleInputChange} required style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc', width: '100%', boxSizing: 'border-box' }} />
+                      </div>
+                    </div>
+                    
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
+                      <div>
+                        <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Empresa</label>
+                        <select name="empresa" value={nuevoProyecto.empresa} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
+                          <option value="">Selecciona una empresa</option>
+                          {empresasLista.map(emp => (<option key={emp.id} value={emp.nombre}>{emp.nombre}</option>))}
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Email Cliente</label>
+                        <input type="email" name="email_cliente" placeholder="correo@cliente.com" value={nuevoProyecto.email_cliente} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
+                      <div>
+                        <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Responsable</label>
+                        <input type="text" name="responsable" placeholder="Responsable" value={nuevoProyecto.responsable} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {/* CAMPOS QUE SIEMPRE SE MUESTRAN (COMUNES) */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
                   <div>
-                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Empresa</label>
-                    <select name="empresa" value={nuevoProyecto.empresa} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
-                      <option value="">Selecciona una empresa</option>
-                      {empresasLista.map(emp => (<option key={emp.id} value={emp.nombre}>{emp.nombre}</option>))}
-                    </select>
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>CEDE / Nombre del Frente</label>
+                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>CEDE / Nombre del Frente {isCreatingFrente ? 'Nuevo' : ''}</label>
                     <input type="text" name="cede" placeholder="CEDE" value={nuevoProyecto.cede} onChange={handleInputChange} required style={{ width: '100%', boxSizing:'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
                   </div>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
                   <div>
-                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Estado Geográfico</label>
+                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Estado Geografico</label>
                     <select name="ciudad" value={nuevoProyecto.ciudad} onChange={handleInputChange} style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
                       {ESTADOS_MEXICO.map(estado => (<option key={estado} value={estado}>{estado}</option>))}
                     </select>
                   </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
+                  <div>
+                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Fecha Inicio</label>
+                    <input type="date" name="fecha_inicio" value={nuevoProyecto.fecha_inicio} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Fecha Corte</label>
+                    <input type="date" name="fecha_corte" value={nuevoProyecto.fecha_corte} onChange={handleInputChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
                   <div>
                     <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Estatus de Operacion</label>
                     <select name="estatus" value={nuevoProyecto.estatus} onChange={handleInputChange} style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
@@ -791,11 +857,31 @@ export default function PanelUsuarios() {
                     </select>
                   </div>
                 </div>
+
+              </div>
+
+              <div style={{ padding: '15px', border: '1px solid #007bff', borderRadius: '4px' }}>
+                <h4 style={{ margin: '0 0 10px 0', color: '#007bff', fontSize: '14px' }}>Fases Iniciales del Proyecto</h4>
+                <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', flexWrap: 'wrap' }}>
+                  <input 
+                    type="text" placeholder="Nueva fase" value={nuevaFaseNombre} onChange={(e) => setNuevaFaseNombre(e.target.value)} 
+                    style={{ flex: 1, minWidth: '150px', padding: '8px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '13px' }} 
+                  />
+                  <button type="button" onClick={agregarFasePersonalizada} style={{ padding: '8px 12px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Agregar Fase</button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '10px' }}>
+                  {fasesDisponibles.map(fase => (
+                    <label key={fase} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}>
+                      <input type="checkbox" checked={fasesSeleccionadas.includes(fase)} onChange={() => toggleFaseCreacion(fase)} style={{ transform: 'scale(1.2)' }} />
+                      {fase}
+                    </label>
+                  ))}
+                </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button type="button" onClick={() => setIsModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
-                <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Frente</button>
+                <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar</button>
               </div>
             </form>
           </div>
@@ -830,6 +916,29 @@ export default function PanelUsuarios() {
                   </select>
                 </div>
               </div>
+              
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Fecha Inicio</label>
+                  <input type="date" name="fecha_inicio" value={proyectoEditando.fecha_inicio || ''} onChange={handleEditChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Fecha Corte</label>
+                  <input type="date" name="fecha_corte" value={proyectoEditando.fecha_corte || ''} onChange={handleEditChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
+                <div>
+                  <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Responsable</label>
+                  <input type="text" name="responsable" value={proyectoEditando.responsable || ''} onChange={handleEditChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                </div>
+                <div>
+                  <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Email Cliente</label>
+                  <input type="email" name="email_cliente" value={proyectoEditando.email_cliente || ''} onChange={handleEditChange} required style={{ width: '100%', boxSizing: 'border-box', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
+                </div>
+              </div>
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
                 <div>
                   <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>Estatus de Operacion</label>
@@ -840,6 +949,7 @@ export default function PanelUsuarios() {
                   </select>
                 </div>
               </div>
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setIsEditModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Actualizar</button>
@@ -849,7 +959,7 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL FASES MASIVAS (TODA LA CARPETA) */}
+      {/* MODAL FASES MASIVAS */}
       {isFasesMasivoModalOpen && macroActivoData && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -1014,7 +1124,6 @@ export default function PanelUsuarios() {
                 </button>
               </div>
             </div>
-
             <div style={{ overflowY: 'auto', flex: 1, border: '1px solid #dee2e6' }}>
               {historialDatos.length === 0 ? (
                 <p style={{ textAlign: 'center', padding: '20px', color: '#6c757d', fontSize: '13px', margin: 0 }}>No hay registros de avance para mostrar.</p>
