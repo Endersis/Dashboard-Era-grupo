@@ -14,12 +14,12 @@ const ESTADOS_MEXICO = [
 
 // AGRUPACIÓN AJUSTADA A 6 REGIONES PRINCIPALES
 const REGIONES_MEXICO = {
-  'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Durango', 'Sinaloa', 'Sonora'],
-  'Noreste': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
-  'Occidente': ['Colima', 'Jalisco', 'Michoacán', 'Nayarit'],
-  'Centro': ['Aguascalientes', 'Ciudad de México', 'Estado de México', 'Guanajuato', 'Hidalgo', 'Morelos', 'Puebla', 'Querétaro', 'San Luis Potosí', 'Tlaxcala', 'Zacatecas'],
-  'Suroeste': ['Chiapas', 'Guerrero', 'Oaxaca'],
-  'Sureste': ['Campeche', 'Quintana Roo', 'Tabasco', 'Veracruz', 'Yucatán']
+  'Noroeste': ['Sinaloa','Baja California','Baja California Sur','Sonora'],
+  'Noreste': ['Chihuahua','Coahuila', 'Nuevo León','Tamaulipas', 'Durango'],
+  'Occidente': ['Colima', 'Jalisco', 'Aguascalientes', 'Michoacán', 'Querétaro', 'San Luis Potosí', 'Zacatecas','Nayarit','Guanajuato'],
+  'Centro': [ 'Ciudad de México', 'Estado de México', 'Hidalgo', 'Morelos'],
+  'Suroeste': ['Veracruz', 'Tlaxcala', 'Puebla','Guerrero','Tamaulipas','Oaxaca'],
+  'Sureste': ['Oaxaca', 'Chiapas', 'Tabasco', 'Campeche', 'Quintana Roo', 'Yucatán']
 };
 
 const COORDENADAS_ESTADOS = {
