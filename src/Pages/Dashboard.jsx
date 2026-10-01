@@ -744,7 +744,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                               {fila.url_reportes ? (
                                 <a href={fila.url_reportes.startsWith('http') ? fila.url_reportes : `https://${fila.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
                               ) : (
-                                <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin enlace</span>
+                                <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin LINK</span>
                               )}
                             </td>
                           </tr>
