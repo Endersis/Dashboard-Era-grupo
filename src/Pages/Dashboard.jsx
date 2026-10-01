@@ -12,16 +12,14 @@ const ESTADOS_MEXICO = [
   'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'
 ]
 
-// AGRUPACIÓN OFICIAL POR REGIONES
+// AGRUPACIÓN AJUSTADA A 6 REGIONES PRINCIPALES
 const REGIONES_MEXICO = {
-  'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Sinaloa', 'Sonora'],
+  'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Durango', 'Sinaloa', 'Sonora'],
   'Noreste': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
   'Occidente': ['Colima', 'Jalisco', 'Michoacán', 'Nayarit'],
-  'Oriente': ['Hidalgo', 'Puebla', 'Tlaxcala', 'Veracruz'],
-  'Centro Norte': ['Aguascalientes', 'Durango', 'Guanajuato', 'Querétaro', 'San Luis Potosí', 'Zacatecas'],
-  'Centro Sur': ['Ciudad de México', 'Estado de México', 'Morelos'],
+  'Centro': ['Aguascalientes', 'Ciudad de México', 'Estado de México', 'Guanajuato', 'Hidalgo', 'Morelos', 'Puebla', 'Querétaro', 'San Luis Potosí', 'Tlaxcala', 'Zacatecas'],
   'Suroeste': ['Chiapas', 'Guerrero', 'Oaxaca'],
-  'Sureste': ['Campeche', 'Quintana Roo', 'Tabasco', 'Yucatán']
+  'Sureste': ['Campeche', 'Quintana Roo', 'Tabasco', 'Veracruz', 'Yucatán']
 };
 
 const COORDENADAS_ESTADOS = {
@@ -160,7 +158,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     navigate('/')
   }
 
-  // 1. Filtrado Base (Empresa, Región y Estado)
   let proyectosFiltradosRaw = proyectos;
   if (rolActual !== 'cliente' && empresaSeleccionada !== 'Todas') {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
@@ -173,7 +170,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.ciudad === estadoSeleccionado)
   }
 
-  // 2. Pre-calculo de avances de cada frente
   const proyectosFiltrados = proyectosFiltradosRaw.map(p => {
     const fs = fases.filter(f => f.proyecto_id === p.id);
     const tr = fs.reduce((sum, f) => sum + Number(f.porcentaje_real||0), 0);
@@ -181,7 +177,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     return { ...p, avancePromedio: avanceIndividual };
   });
 
-  // 3. Agrupación por Proyecto General (Macroproyecto)
   const macroProyectosMap = proyectosFiltrados.reduce((acc, p) => {
     const key = p.titulo || p.folio || 'Sin Titulo'; 
     if (!acc[key]) {
@@ -204,7 +199,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     return macro;
   });
 
-  // 4. Extracción de Grupos dentro de un Proyecto General
   let gruposDelMacro = [];
   if (macroSeleccionado) {
     const gruposMap = macroSeleccionado.subProyectos.reduce((acc, sp) => {
@@ -230,7 +224,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     gruposDelMacro.sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {numeric: true}));
   }
 
-  // 5. Configuración de la Dona
   const totalGlobalFases = fases.filter(f => proyectosFiltrados.map(p=>p.id).includes(f.proyecto_id));
   const totalGlobalReal = totalGlobalFases.reduce((acc, curr) => acc + Number(curr.porcentaje_real || 0), 0)
   const promedioGeneral = totalGlobalFases.length > 0 ? Math.round(totalGlobalReal / totalGlobalFases.length) : 0
@@ -259,7 +252,6 @@ export default function Dashboard({ modoEmbebido = false }) {
   ]
   const COLORS = [obtenerColorAvance(donaAvance), '#e9ecef']
 
-  // 6. Gráfica de Barras Individual
   let barData = []
   if (subProyectoGrafica) {
     const fasesDelSub = fases.filter(f => f.proyecto_id === subProyectoGrafica.id)
@@ -277,7 +269,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     setFaseInteractiva(faseEncontrada)
   }
 
-  // 7. Preparación de la Tabla de Control Dinámica
   let datosTabla = [];
   if (estadoSeleccionado !== 'Todos') {
     datosTabla = proyectosFiltrados.map(p => ({ ...p, tipo: 'frente' }));
@@ -339,7 +330,6 @@ export default function Dashboard({ modoEmbebido = false }) {
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '15px', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
             
-            {/* SELECTOR DE EMPRESA */}
             {rolActual !== 'cliente' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
                 <label style={{ fontWeight: 'bold', color: '#17a2b8', fontSize: '14px', whiteSpace: 'nowrap' }}>Empresa:</label>
@@ -350,7 +340,6 @@ export default function Dashboard({ modoEmbebido = false }) {
               </div>
             )}
 
-            {/* NUEVO SELECTOR DE REGIÓN */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
               <label style={{ fontWeight: 'bold', color: '#003366', fontSize: '14px', whiteSpace: 'nowrap' }}>Región:</label>
               <select value={regionSeleccionada} onChange={(e) => {setRegionSeleccionada(e.target.value); setEstadoSeleccionado('Todos'); setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setFaseInteractiva(null)}} style={{ padding: '8px', borderRadius: '4px', border: '2px solid #003366', width: '100%', cursor: 'pointer', outline: 'none' }}>
@@ -385,8 +374,18 @@ export default function Dashboard({ modoEmbebido = false }) {
           <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', marginBottom: '25px' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', gap: '10px' }}>
               <div>
-                <h3 style={{ margin: 0, color: '#333', fontSize: '18px' }}>Cobertura Nacional</h3>
-                <div style={{ display: 'flex', gap: '15px', marginTop: '5px' }}>
+                
+                {/* ETIQUETA DINÁMICA DEL ESTADO SELECCIONADO */}
+                <h3 style={{ margin: 0, color: '#333', fontSize: '18px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  Cobertura Nacional
+                  {estadoSeleccionado !== 'Todos' && (
+                    <span style={{ padding: '4px 12px', backgroundColor: '#007bff', color: 'white', borderRadius: '12px', fontSize: '13px', fontWeight: 'bold', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
+                      📍 {estadoSeleccionado}
+                    </span>
+                  )}
+                </h3>
+
+                <div style={{ display: 'flex', gap: '15px', marginTop: '8px' }}>
                   <span style={{ fontSize: '12px', color: '#666', display: 'flex', alignItems: 'center', gap: '5px' }}><div style={{ width: '12px', height: '12px', backgroundColor: '#007bff', borderRadius: '2px' }}></div> Inicio (0-20%)</span>
                   <span style={{ fontSize: '12px', color: '#666', display: 'flex', alignItems: 'center', gap: '5px' }}><div style={{ width: '12px', height: '12px', backgroundColor: '#ffc107', borderRadius: '2px' }}></div> En proceso (21-99%)</span>
                   <span style={{ fontSize: '12px', color: '#666', display: 'flex', alignItems: 'center', gap: '5px' }}><div style={{ width: '12px', height: '12px', backgroundColor: '#28a745', borderRadius: '2px' }}></div> Finalizado (100%)</span>
@@ -419,7 +418,10 @@ export default function Dashboard({ modoEmbebido = false }) {
                         const proyectosEnEsteEstado = proyectosFiltrados.filter(p => p.ciudad === nombreLimpio);
                         let colorFill = "#e0e0e0";
 
-                        if (subProyectoGrafica) {
+                        if (regionSeleccionada !== 'Todas' && !(REGIONES_MEXICO[regionSeleccionada] || []).includes(nombreLimpio)) {
+                          colorFill = "#e0e0e0";
+                        } 
+                        else if (subProyectoGrafica) {
                             if (nombreLimpio === subProyectoGrafica.ciudad) {
                                colorFill = obtenerColorAvance(subProyectoGrafica.avancePromedio);
                             }
@@ -445,12 +447,15 @@ export default function Dashboard({ modoEmbebido = false }) {
                             colorFill = obtenerColorAvance(avg);
                         }
 
+                        const esClickeable = proyectosEnEsteEstado.length > 0 && 
+                                             (regionSeleccionada === 'Todas' || REGIONES_MEXICO[regionSeleccionada].includes(nombreLimpio));
+
                         return (
                           <Geography
                             key={geo.rsmKey}
                             geography={geo}
                             onClick={() => {
-                              if (proyectosEnEsteEstado.length === 0) return;
+                              if (!esClickeable) return;
                               if (estadoSeleccionado === nombreLimpio) {
                                 setEstadoSeleccionado('Todos');
                               } else {
@@ -462,11 +467,13 @@ export default function Dashboard({ modoEmbebido = false }) {
                               setGrupoSeleccionado(null);
                             }}
                             style={{
-                              default: { fill: colorFill, stroke: "#FFF", strokeWidth: 0.8, outline: "none", cursor: proyectosEnEsteEstado.length > 0 ? "pointer" : "default" },
-                              hover: { fill: proyectosEnEsteEstado.length > 0 ? "#17a2b8" : "#e0e0e0", stroke: "#FFF", strokeWidth: 0.8, outline: "none", cursor: proyectosEnEsteEstado.length > 0 ? "pointer" : "default" },
+                              default: { fill: colorFill, stroke: "#FFF", strokeWidth: 0.8, outline: "none", cursor: esClickeable ? "pointer" : "default" },
+                              hover: { fill: esClickeable ? "#17a2b8" : colorFill, stroke: "#FFF", strokeWidth: 0.8, outline: "none", cursor: esClickeable ? "pointer" : "default" },
                               pressed: { fill: obtenerColorAvance(100), stroke: "#FFF", strokeWidth: 0.8, outline: "none" }
                             }}
-                          />
+                          >
+                            <title>{nombreLimpio}</title>
+                          </Geography>
                         );
                       })
                     }
@@ -675,7 +682,7 @@ export default function Dashboard({ modoEmbebido = false }) {
               </div>
 
               {datosTabla.length === 0 ? (
-                <p style={{ color: '#6c757d' }}>No hay datos para mostrar.</p>
+                <p style={{ color: '#6c757d' }}>No hay datos para mostrar en esta región.</p>
               ) : (
                 <div style={{ overflowX: 'auto' }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '700px' }}>
