@@ -12,6 +12,18 @@ const ESTADOS_MEXICO = [
   'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'
 ]
 
+// AGRUPACIÓN OFICIAL POR REGIONES
+const REGIONES_MEXICO = {
+  'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Sinaloa', 'Sonora'],
+  'Noreste': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
+  'Occidente': ['Colima', 'Jalisco', 'Michoacán', 'Nayarit'],
+  'Oriente': ['Hidalgo', 'Puebla', 'Tlaxcala', 'Veracruz'],
+  'Centro Norte': ['Aguascalientes', 'Durango', 'Guanajuato', 'Querétaro', 'San Luis Potosí', 'Zacatecas'],
+  'Centro Sur': ['Ciudad de México', 'Estado de México', 'Morelos'],
+  'Suroeste': ['Chiapas', 'Guerrero', 'Oaxaca'],
+  'Sureste': ['Campeche', 'Quintana Roo', 'Tabasco', 'Yucatán']
+};
+
 const COORDENADAS_ESTADOS = {
   'Aguascalientes': { center: [-102.296, 21.881], scale: 8000 },
   'Baja California': { center: [-115.083, 30.0], scale: 3500 },
@@ -59,9 +71,9 @@ const normalizarEstado = (nombreMapa) => {
 }
 
 const obtenerColorAvance = (avance) => {
-  if (avance <= 20) return '#007bff'; // Azul hasta 20%
-  if (avance >= 100) return '#28a745'; // Verde al 100%
-  return '#ffc107'; // Amarillo
+  if (avance <= 20) return '#007bff'; 
+  if (avance >= 100) return '#28a745'; 
+  return '#ffc107'; 
 }
 
 export default function Dashboard({ modoEmbebido = false }) {
@@ -73,6 +85,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   const [geoLoading, setGeoLoading] = useState(true)
 
   const [empresaSeleccionada, setEmpresaSeleccionada] = useState('Todas') 
+  const [regionSeleccionada, setRegionSeleccionada] = useState('Todas') 
   const [estadoSeleccionado, setEstadoSeleccionado] = useState('Todos') 
   
   const [rolActual, setRolActual] = useState(null) 
@@ -147,10 +160,14 @@ export default function Dashboard({ modoEmbebido = false }) {
     navigate('/')
   }
 
-  // 1. Filtrado Base
+  // 1. Filtrado Base (Empresa, Región y Estado)
   let proyectosFiltradosRaw = proyectos;
   if (rolActual !== 'cliente' && empresaSeleccionada !== 'Todas') {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
+  }
+  if (regionSeleccionada !== 'Todas') {
+    const estadosRegion = REGIONES_MEXICO[regionSeleccionada] || [];
+    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => estadosRegion.includes(p.ciudad))
   }
   if (estadoSeleccionado !== 'Todos') {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.ciudad === estadoSeleccionado)
@@ -187,11 +204,10 @@ export default function Dashboard({ modoEmbebido = false }) {
     return macro;
   });
 
-  // 4. LÓGICA MAESTRA: Extracción de Grupos dentro de un Proyecto General
+  // 4. Extracción de Grupos dentro de un Proyecto General
   let gruposDelMacro = [];
   if (macroSeleccionado) {
     const gruposMap = macroSeleccionado.subProyectos.reduce((acc, sp) => {
-      // Extrae la ultima coincidencia entre paréntesis. Ej: "Sitio 1 (Grupo 4)" -> "Grupo 4"
       const matches = [...(sp.cede || '').matchAll(/\(([^)]+)\)/g)];
       const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
       
@@ -211,7 +227,6 @@ export default function Dashboard({ modoEmbebido = false }) {
       return g;
     });
 
-    // Ordenar alfabéticamente/numéricamente
     gruposDelMacro.sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {numeric: true}));
   }
 
@@ -221,8 +236,8 @@ export default function Dashboard({ modoEmbebido = false }) {
   const promedioGeneral = totalGlobalFases.length > 0 ? Math.round(totalGlobalReal / totalGlobalFases.length) : 0
 
   let donaAvance = promedioGeneral;
-  let donaTitulo = 'Avance Total General';
-  let donaSubtitulo = 'Promedio de todos los frentes activos';
+  let donaTitulo = regionSeleccionada !== 'Todas' ? `Avance Global: Región ${regionSeleccionada}` : 'Avance Total General';
+  let donaSubtitulo = regionSeleccionada !== 'Todas' ? `Promedio de frentes en la zona` : 'Promedio de todos los frentes activos';
 
   if (subProyectoGrafica) {
     donaAvance = subProyectoGrafica.avancePromedio;
@@ -269,7 +284,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   } else if (grupoSeleccionado) {
     datosTabla = grupoSeleccionado.subProyectos.map(p => ({ ...p, tipo: 'frente' }));
   } else if (macroSeleccionado) {
-    datosTabla = gruposDelMacro; // Son tipo 'grupo'
+    datosTabla = gruposDelMacro; 
   } else {
     datosTabla = macroProyectos.map(m => ({ ...m, tipo: 'macro' }));
   }
@@ -323,6 +338,8 @@ export default function Dashboard({ modoEmbebido = false }) {
       ) : (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '15px', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+            
+            {/* SELECTOR DE EMPRESA */}
             {rolActual !== 'cliente' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
                 <label style={{ fontWeight: 'bold', color: '#17a2b8', fontSize: '14px', whiteSpace: 'nowrap' }}>Empresa:</label>
@@ -332,9 +349,18 @@ export default function Dashboard({ modoEmbebido = false }) {
                 </select>
               </div>
             )}
+
+            {/* NUEVO SELECTOR DE REGIÓN */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
+              <label style={{ fontWeight: 'bold', color: '#003366', fontSize: '14px', whiteSpace: 'nowrap' }}>Región:</label>
+              <select value={regionSeleccionada} onChange={(e) => {setRegionSeleccionada(e.target.value); setEstadoSeleccionado('Todos'); setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setFaseInteractiva(null)}} style={{ padding: '8px', borderRadius: '4px', border: '2px solid #003366', width: '100%', cursor: 'pointer', outline: 'none' }}>
+                <option value="Todas">-- Todo México --</option>
+                {Object.keys(REGIONES_MEXICO).map(reg => (<option key={reg} value={reg}>{reg}</option>))}
+              </select>
+            </div>
+            
           </div>
 
-          {/* BANNER DE NAVEGACIÓN PROFUNDA */}
           {macroSeleccionado && (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#e7f3ff', border: '1px solid #b6d4fe', padding: '12px 20px', borderRadius: '8px', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <div>
@@ -744,7 +770,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                               {fila.url_reportes ? (
                                 <a href={fila.url_reportes.startsWith('http') ? fila.url_reportes : `https://${fila.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
                               ) : (
-                                <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin LINK</span>
+                                <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin enlace</span>
                               )}
                             </td>
                           </tr>
