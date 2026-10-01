@@ -56,6 +56,9 @@ export default function PanelUsuarios() {
 
   const [isHistorialModalOpen, setIsHistorialModalOpen] = useState(false)
   const [historialDatos, setHistorialDatos] = useState([])
+  
+  // NUEVO ESTADO PARA EL CALENDARIO DEL HISTORIAL
+  const [fechaFiltroHistorial, setFechaFiltroHistorial] = useState('')
 
   const [modalLinkInfo, setModalLinkInfo] = useState({ isOpen: false, macroTitulo: '', empresa: '', urlActual: '' })
 
@@ -505,7 +508,20 @@ export default function PanelUsuarios() {
     try {
       const { data, error } = await supabase.from('historial_fases').select('*').eq('proyecto_id', proyectoRegion.id).order('fecha_registro', { ascending: false })
       if (error) throw error
+      
       setHistorialDatos(data || [])
+      
+      // AUTO-SELECCIONAR EL DÍA DEL REGISTRO MÁS RECIENTE
+      if (data && data.length > 0) {
+        const fechaLocal = new Date(data[0].fecha_registro);
+        const mes = String(fechaLocal.getMonth() + 1).padStart(2, '0');
+        const dia = String(fechaLocal.getDate()).padStart(2, '0');
+        const fechaFormatoInput = `${fechaLocal.getFullYear()}-${mes}-${dia}`;
+        setFechaFiltroHistorial(fechaFormatoInput);
+      } else {
+        setFechaFiltroHistorial('');
+      }
+
       setIsHistorialModalOpen(true)
     } catch (error) {
       alert('Hubo un error al cargar el historial.')
@@ -520,6 +536,7 @@ export default function PanelUsuarios() {
       const { error } = await supabase.from('historial_fases').delete().eq('proyecto_id', proyectoActivo.id);
       if (error) throw error;
       setHistorialDatos([]); 
+      setFechaFiltroHistorial('');
       alert('Historial borrado con exito.');
     } catch (error) {
       alert('Hubo un error al borrar el historial: ' + error.message);
@@ -548,7 +565,6 @@ export default function PanelUsuarios() {
     }
   }
 
-  // --- BUSCADOR MEJORADO (BUSCA POR CEDE Y ESTADO) ---
   const proyectosFiltradosBusqueda = proyectos.filter(p => {
     if (!busquedaFolio) return true;
     const t = busquedaFolio.toLowerCase();
@@ -577,6 +593,16 @@ export default function PanelUsuarios() {
     const key = `${empresa}-${macro}`;
     setProyectosExpandidos(prev => ({ ...prev, [key]: !prev[key] }));
   }
+
+  // --- LÓGICA DE FILTRADO PARA EL HISTORIAL ---
+  const historialFiltrado = historialDatos.filter(h => {
+    if (!fechaFiltroHistorial) return true;
+    const fechaLocal = new Date(h.fecha_registro);
+    const mes = String(fechaLocal.getMonth() + 1).padStart(2, '0');
+    const dia = String(fechaLocal.getDate()).padStart(2, '0');
+    const fechaFormato = `${fechaLocal.getFullYear()}-${mes}-${dia}`;
+    return fechaFormato === fechaFiltroHistorial;
+  });
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', backgroundColor: '#f4f6f9', minHeight: '100vh', position: 'relative' }}>
@@ -672,7 +698,6 @@ export default function PanelUsuarios() {
                         </div>
                       </div>
 
-                      {/* AUTO-EXPANDIR SI HAY UNA BÚSQUEDA ACTIVA */}
                       {(empresasExpandidas[empresa] || busquedaFolio) && (
                         <div style={{ padding: '10px' }}>
                           {Object.entries(macroProyectos).map(([macroNombre, subProyectos]) => (
@@ -692,7 +717,6 @@ export default function PanelUsuarios() {
                                 </div>
                               </div>
 
-                              {/* AUTO-EXPANDIR MACRO PROYECTO SI HAY BÚSQUEDA */}
                               {(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) && (
                                 <div style={{ overflowX: 'auto' }}>
                                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '600px', fontSize: '13px' }}>
@@ -705,7 +729,6 @@ export default function PanelUsuarios() {
                                     </thead>
                                     <tbody>
                                       {subProyectos.map((p) => {
-                                        // SI ESTÁ BUSCANDO, RESALTAR LA FILA QUE COINCIDE
                                         const coincide = busquedaFolio && (p.cede?.toLowerCase().includes(busquedaFolio.toLowerCase()) || p.ciudad?.toLowerCase().includes(busquedaFolio.toLowerCase()));
                                         
                                         return (
@@ -1080,19 +1103,39 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL HISTORIAL */}
+      {/* MODAL HISTORIAL CON CALENDARIO */}
       {isHistorialModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', width: '95%', maxWidth: '850px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 15px rgba(0,0,0,0.2)' }}>
             
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', borderBottom: '2px solid #003366', paddingBottom: '10px', marginBottom: '15px', gap: '10px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #003366', paddingBottom: '15px', marginBottom: '15px', gap: '15px' }}>
               <div>
                 <h3 style={{ margin: 0, color: '#003366', fontSize: '16px', textTransform: 'uppercase' }}>Log de Actualizaciones</h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: '13px', color: '#666', fontWeight: 'bold' }}>
+                <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#666', fontWeight: 'bold' }}>
                   {proyectoActivo?.folio ? `[${proyectoActivo.folio}] ` : ''}{proyectoActivo?.cede}
                 </p>
+                
+                {/* CALENDARIO DE FILTRADO DE FECHA */}
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '15px' }}>
+                  <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#003366' }}>Consultar día:</label>
+                  <input 
+                    type="date" 
+                    value={fechaFiltroHistorial} 
+                    onChange={(e) => setFechaFiltroHistorial(e.target.value)} 
+                    style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '12px', outline: 'none' }}
+                  />
+                  {fechaFiltroHistorial && (
+                    <button 
+                      onClick={() => setFechaFiltroHistorial('')} 
+                      style={{ padding: '6px 12px', backgroundColor: '#e9ecef', color: '#495057', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
+                    >
+                      Mostrar Todos los Días
+                    </button>
+                  )}
+                </div>
               </div>
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
                 <button 
                   onClick={handleBorrarHistorial}
                   disabled={historialDatos.length === 0}
@@ -1102,8 +1145,8 @@ export default function PanelUsuarios() {
                 </button>
                 <button 
                   onClick={() => {
-                    if(historialDatos.length === 0) return;
-                    const datosExportar = historialDatos.map(h => ({
+                    if(historialFiltrado.length === 0) return;
+                    const datosExportar = historialFiltrado.map(h => ({
                       Fecha: new Date(h.fecha_registro).toLocaleString('es-MX'),
                       Fase: h.tipo_fase, Estimado_Pct: h.porcentaje_estimado + '%',
                       Real_Pct: h.porcentaje_real + '%', Observaciones: h.comentario || 'Sin atrasos'
@@ -1113,13 +1156,13 @@ export default function PanelUsuarios() {
                     const url = URL.createObjectURL(blob);
                     const a = document.createElement('a');
                     a.href = url;
-                    a.setAttribute('download', `Log_${proyectoActivo?.folio || 'Proyecto'}.csv`);
+                    a.setAttribute('download', `Log_${proyectoActivo?.folio || 'Proyecto'}_${fechaFiltroHistorial || 'Completo'}.csv`);
                     document.body.appendChild(a);
                     a.click();
                     document.body.removeChild(a);
                   }}
-                  disabled={historialDatos.length === 0}
-                  style={{ padding: '6px 12px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: historialDatos.length === 0 ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold', opacity: historialDatos.length === 0 ? 0.5 : 1 }}
+                  disabled={historialFiltrado.length === 0}
+                  style={{ padding: '6px 12px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: historialFiltrado.length === 0 ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold', opacity: historialFiltrado.length === 0 ? 0.5 : 1 }}
                 >
                   Descargar CSV
                 </button>
@@ -1128,32 +1171,33 @@ export default function PanelUsuarios() {
                 </button>
               </div>
             </div>
+            
             <div style={{ overflowY: 'auto', flex: 1, border: '1px solid #dee2e6' }}>
-              {historialDatos.length === 0 ? (
-                <p style={{ textAlign: 'center', padding: '20px', color: '#6c757d', fontSize: '13px', margin: 0 }}>No hay registros de avance para mostrar.</p>
+              {historialFiltrado.length === 0 ? (
+                <p style={{ textAlign: 'center', padding: '20px', color: '#6c757d', fontSize: '13px', margin: 0 }}>No hay registros de avance para la fecha seleccionada.</p>
               ) : (
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                   <thead style={{ position: 'sticky', top: 0, backgroundColor: '#e9ecef', zIndex: 1 }}>
                     <tr style={{ borderBottom: '2px solid #ced4da', color: '#495057' }}>
-                      <th style={{ padding: '6px 8px', textAlign: 'left', width: '120px' }}>Fecha</th>
-                      <th style={{ padding: '6px 8px', textAlign: 'left', width: '140px' }}>Fase</th>
-                      <th style={{ padding: '6px 8px', textAlign: 'center', width: '60px' }}>% Est.</th>
-                      <th style={{ padding: '6px 8px', textAlign: 'center', width: '60px' }}>% Real</th>
-                      <th style={{ padding: '6px 8px', textAlign: 'left' }}>Observaciones / Estatus</th>
+                      <th style={{ padding: '8px', textAlign: 'left', width: '120px' }}>Fecha y Hora</th>
+                      <th style={{ padding: '8px', textAlign: 'left', width: '140px' }}>Fase Reportada</th>
+                      <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Est.</th>
+                      <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Real</th>
+                      <th style={{ padding: '8px', textAlign: 'left' }}>Observaciones / Justificaciones</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {historialDatos.map((item, index) => {
+                    {historialFiltrado.map((item, index) => {
                       const hayAtraso = Number(item.porcentaje_real) < Number(item.porcentaje_estimado);
                       return (
                         <tr key={index} style={{ borderBottom: '1px solid #eee', backgroundColor: index % 2 === 0 ? 'white' : '#f8f9fa' }}>
-                          <td style={{ padding: '6px 8px', color: '#555', whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '8px', color: '#555', whiteSpace: 'nowrap' }}>
                             {new Date(item.fecha_registro).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}
                           </td>
-                          <td style={{ padding: '6px 8px', fontWeight: 'bold', color: '#333' }}>{item.tipo_fase}</td>
-                          <td style={{ padding: '6px 8px', textAlign: 'center', color: '#666' }}>{item.porcentaje_estimado}%</td>
-                          <td style={{ padding: '6px 8px', textAlign: 'center', fontWeight: 'bold', color: hayAtraso ? '#dc3545' : '#28a745' }}>{item.porcentaje_real}%</td>
-                          <td style={{ padding: '6px 8px', color: hayAtraso ? '#dc3545' : '#495057', fontSize: '11px' }}>
+                          <td style={{ padding: '8px', fontWeight: 'bold', color: '#333' }}>{item.tipo_fase}</td>
+                          <td style={{ padding: '8px', textAlign: 'center', color: '#666' }}>{item.porcentaje_estimado}%</td>
+                          <td style={{ padding: '8px', textAlign: 'center', fontWeight: 'bold', color: hayAtraso ? '#dc3545' : '#28a745' }}>{item.porcentaje_real}%</td>
+                          <td style={{ padding: '8px', color: hayAtraso ? '#dc3545' : '#495057', fontSize: '11px' }}>
                             {item.comentario || <span style={{ color: '#adb5bd', fontStyle: 'italic' }}>Sin atrasos reportados</span>}
                           </td>
                         </tr>
