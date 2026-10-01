@@ -32,7 +32,7 @@ export default function PanelUsuarios() {
   const [proyectosExpandidos, setProyectosExpandidos] = useState({})
 
   const [isModalOpen, setIsModalOpen] = useState(false)
-  const [isCreatingFrente, setIsCreatingFrente] = useState(false) // ESTADO PARA CONTROLAR LA VISTA MINIMALISTA
+  const [isCreatingFrente, setIsCreatingFrente] = useState(false)
   
   const [nuevoProyecto, setNuevoProyecto] = useState({
     folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
@@ -265,7 +265,6 @@ export default function PanelUsuarios() {
     setNuevaFaseNombre('');
   }
 
-  // --- ABRIR MODAL EN BLANCO (CREAR PROYECTO GENERAL) ---
   const abrirModalNuevoProyectoBlanco = () => {
     setNuevoProyecto({
       folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
@@ -275,11 +274,10 @@ export default function PanelUsuarios() {
     setFasesDisponibles(TIPOS_FASES);
     setFasesSeleccionadas(TIPOS_FASES);
     setNuevaFaseNombre('');
-    setIsCreatingFrente(false); // Indicamos que mostrará TODOS los campos
+    setIsCreatingFrente(false); 
     setIsModalOpen(true);
   }
 
-  // --- ABRIR MODAL PRE-LLENADO (AÑADIR FRENTE A UN PROYECTO) ---
   const abrirModalNuevoFrentePrellenado = (subProyectos) => {
     const base = subProyectos[0];
     setNuevoProyecto({
@@ -291,7 +289,6 @@ export default function PanelUsuarios() {
       url_reportes: base.url_reportes || '',
       prioridad: base.prioridad || 'Media',
       dependencia: base.dependencia || '',
-      // Campos a llenar por el usuario para este frente:
       cede: '',
       estatus: 'Pendiente inicio',
       ciudad: ESTADOS_MEXICO[0],
@@ -301,14 +298,13 @@ export default function PanelUsuarios() {
     setFasesDisponibles(TIPOS_FASES);
     setFasesSeleccionadas(TIPOS_FASES);
     setNuevaFaseNombre('');
-    setIsCreatingFrente(true); // Indicamos que ocultará los campos ya llenos
+    setIsCreatingFrente(true); 
     setIsModalOpen(true);
   };
 
   const handleCrearProyecto = async (e) => {
     e.preventDefault()
     try {
-      // El objeto nuevoProyecto ya tiene en su interior TODO (incluso lo oculto)
       const { data: proyectoCreado, error } = await supabase.from('proyectos').insert([{ ...nuevoProyecto, creado_por: usuarioActual?.id || null }]).select()
       
       if (error) throw error
@@ -552,10 +548,16 @@ export default function PanelUsuarios() {
     }
   }
 
+  // --- BUSCADOR MEJORADO (BUSCA POR CEDE Y ESTADO) ---
   const proyectosFiltradosBusqueda = proyectos.filter(p => {
     if (!busquedaFolio) return true;
     const t = busquedaFolio.toLowerCase();
-    return (p.folio?.toLowerCase().includes(t) || p.titulo?.toLowerCase().includes(t));
+    return (
+      (p.folio && p.folio.toLowerCase().includes(t)) || 
+      (p.titulo && p.titulo.toLowerCase().includes(t)) ||
+      (p.cede && p.cede.toLowerCase().includes(t)) ||
+      (p.ciudad && p.ciudad.toLowerCase().includes(t))
+    );
   });
 
   const proyectosAgrupados = proyectosFiltradosBusqueda.reduce((acc, p) => {
@@ -631,7 +633,7 @@ export default function PanelUsuarios() {
                   <div style={{ display: 'flex', flex: 1, minWidth: '250px', maxWidth: '400px' }}>
                     <input 
                       type="text" 
-                      placeholder="Buscar por proyecto o título..." 
+                      placeholder="Buscar proyecto, titulo, CEDE o estado..." 
                       value={busquedaFolio}
                       onChange={(e) => setBusquedaFolio(e.target.value)}
                       style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '2px solid #007bff', outline: 'none' }}
@@ -666,16 +668,17 @@ export default function PanelUsuarios() {
                       <div onClick={() => toggleEmpresa(empresa)} style={{ backgroundColor: '#003366', color: 'white', padding: '15px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}>
                         <h3 style={{ margin: 0, fontSize: '18px' }}>Empresa: {empresa}</h3>
                         <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
-                          <span style={{ fontSize: '18px', fontWeight: 'bold' }}>{empresasExpandidas[empresa] ? 'Ocultar' : 'Expandir'}</span>
+                          <span style={{ fontSize: '18px', fontWeight: 'bold' }}>{(empresasExpandidas[empresa] || busquedaFolio) ? 'Ocultar' : 'Expandir'}</span>
                         </div>
                       </div>
 
-                      {empresasExpandidas[empresa] && (
+                      {/* AUTO-EXPANDIR SI HAY UNA BÚSQUEDA ACTIVA */}
+                      {(empresasExpandidas[empresa] || busquedaFolio) && (
                         <div style={{ padding: '10px' }}>
                           {Object.entries(macroProyectos).map(([macroNombre, subProyectos]) => (
                             <div key={macroNombre} style={{ marginBottom: '10px', border: '1px solid #dee2e6', borderRadius: '6px', overflow: 'hidden' }}>
                               
-                              <div style={{ backgroundColor: '#e9ecef', color: '#003366', padding: '12px 15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: proyectosExpandidos[`${empresa}-${macroNombre}`] ? '1px solid #dee2e6' : 'none', flexWrap: 'wrap', gap: '10px' }}>
+                              <div style={{ backgroundColor: '#e9ecef', color: '#003366', padding: '12px 15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: (proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? '1px solid #dee2e6' : 'none', flexWrap: 'wrap', gap: '10px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flexWrap: 'wrap' }}>
                                   <h4 style={{ margin: 0, fontSize: '15px' }}>[{subProyectos[0].folio}] {macroNombre} <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal', marginLeft: '5px' }}>({subProyectos.length} Frentes)</span></h4>
                                 </div>
@@ -685,11 +688,12 @@ export default function PanelUsuarios() {
                                   <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Configurar Enlace</button>
                                   <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Proyecto General</button>
                                   
-                                  <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '10px' }}>{proyectosExpandidos[`${empresa}-${macroNombre}`] ? 'Ocultar frentes' : 'Ver frentes'}</span>
+                                  <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '10px' }}>{(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? 'Ocultar frentes' : 'Ver frentes'}</span>
                                 </div>
                               </div>
 
-                              {proyectosExpandidos[`${empresa}-${macroNombre}`] && (
+                              {/* AUTO-EXPANDIR MACRO PROYECTO SI HAY BÚSQUEDA */}
+                              {(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) && (
                                 <div style={{ overflowX: 'auto' }}>
                                   <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '600px', fontSize: '13px' }}>
                                     <thead>
@@ -701,8 +705,11 @@ export default function PanelUsuarios() {
                                     </thead>
                                     <tbody>
                                       {subProyectos.map((p) => {
+                                        // SI ESTÁ BUSCANDO, RESALTAR LA FILA QUE COINCIDE
+                                        const coincide = busquedaFolio && (p.cede?.toLowerCase().includes(busquedaFolio.toLowerCase()) || p.ciudad?.toLowerCase().includes(busquedaFolio.toLowerCase()));
+                                        
                                         return (
-                                          <tr key={p.id} style={{ borderBottom: '1px solid #eee' }}>
+                                          <tr key={p.id} style={{ borderBottom: '1px solid #eee', backgroundColor: coincide ? '#fff3cd' : 'transparent' }}>
                                             <td style={{ padding: '10px 15px', fontWeight: 'bold', color: '#333' }}>
                                               {p.cede}
                                               {p.ciudad && <span style={{ display: 'block', fontSize: '11px', color: '#666', fontWeight: 'normal', marginTop: '2px' }}>{p.ciudad}</span>}
@@ -775,7 +782,6 @@ export default function PanelUsuarios() {
               
               <div style={{ display: 'grid', gap: '15px', padding: '15px', border: '1px solid #ccc', borderRadius: '4px', backgroundColor: '#f8f9fa' }}>
                 
-                {/* SI ESTAMOS AGREGANDO FRENTE, SOLO MOSTRAMOS UNA ETIQUETA INFORMATIVA Y OCULTAMOS LOS INPUTS */}
                 {isCreatingFrente && (
                   <div style={{ marginBottom: '10px', padding: '10px', backgroundColor: '#e7f3ff', borderRadius: '4px', border: '1px solid #b6d4fe' }}>
                     <p style={{ margin: 0, fontSize: '13px', color: '#084298' }}>
@@ -785,7 +791,6 @@ export default function PanelUsuarios() {
                   </div>
                 )}
 
-                {/* SI ESTAMOS CREANDO DE CERO, MOSTRAMOS TODOS LOS CAMPOS */}
                 {!isCreatingFrente && (
                   <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '15px' }}>
@@ -822,7 +827,6 @@ export default function PanelUsuarios() {
                   </>
                 )}
 
-                {/* CAMPOS QUE SIEMPRE SE MUESTRAN (COMUNES) */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '15px' }}>
                   <div>
                     <label style={{ fontSize: '12px', color: '#666', display: 'block', marginBottom: '5px' }}>CEDE / Nombre del Frente {isCreatingFrente ? 'Nuevo' : ''}</label>
