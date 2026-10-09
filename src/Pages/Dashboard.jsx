@@ -3,6 +3,8 @@ import { supabase } from '../supabaseClient'
 import { useNavigate } from 'react-router-dom'
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 import { ComposableMap, Geographies, Geography } from "react-simple-maps"
+import html2canvas from 'html2canvas'
+import jsPDF from 'jspdf'
 
 const ESTADOS_MEXICO = [
   'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas', 
@@ -12,14 +14,14 @@ const ESTADOS_MEXICO = [
   'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'
 ]
 
-// AGRUPACIÓN AJUSTADA A 6 REGIONES PRINCIPALES
+// AGRUPACIÓN EXACTA BASADA EN LA TABLA DEL CLIENTE
 const REGIONES_MEXICO = {
-  'Noroeste': ['Sinaloa','Baja California','Baja California Sur','Sonora'],
-  'Noreste': ['Chihuahua','Coahuila', 'Nuevo León','Tamaulipas', 'Durango'],
-  'Occidente': ['Colima', 'Jalisco', 'Aguascalientes', 'Michoacán', 'Querétaro', 'San Luis Potosí', 'Zacatecas','Nayarit','Guanajuato'],
-  'Centro': [ 'Ciudad de México', 'Estado de México', 'Hidalgo', 'Morelos'],
-  'Suroeste': ['Veracruz', 'Tlaxcala', 'Puebla','Guerrero','Tamaulipas','Oaxaca'],
-  'Sureste': ['Oaxaca', 'Chiapas', 'Tabasco', 'Campeche', 'Quintana Roo', 'Yucatán']
+  'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Durango', 'Sinaloa', 'Sonora'],
+  'Noreste': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
+  'Occidente': ['Aguascalientes', 'Colima', 'Guanajuato', 'Jalisco', 'Michoacán', 'Nayarit', 'Querétaro', 'San Luis Potosí', 'Zacatecas'],
+  'Centro': ['Ciudad de México', 'Estado de México', 'Hidalgo', 'Morelos'],
+  'Suroeste': ['Guerrero', 'Oaxaca', 'Puebla', 'Tlaxcala', 'Veracruz'],
+  'Sureste': ['Campeche', 'Chiapas', 'Quintana Roo', 'Tabasco', 'Yucatán']
 };
 
 const COORDENADAS_ESTADOS = {
@@ -97,6 +99,13 @@ export default function Dashboard({ modoEmbebido = false }) {
   const [logoCliente, setLogoCliente] = useState('')
   const [empresasCatalogo, setEmpresasCatalogo] = useState([])
 
+  const fechaLocalHoy = new Date().toLocaleDateString('en-CA');
+  const [modalReporteAbierto, setModalReporteAbierto] = useState(false);
+  const [fechaReporte, setFechaReporte] = useState(fechaLocalHoy);
+  const [datosReporte, setDatosReporte] = useState(null);
+  const [cargandoReporte, setCargandoReporte] = useState(false);
+  const [generandoPDF, setGenerandoPDF] = useState(false);
+
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -158,7 +167,142 @@ export default function Dashboard({ modoEmbebido = false }) {
     navigate('/')
   }
 
-  let proyectosFiltradosRaw = proyectos;
+  const generarDatosReporte = async () => {
+    setCargandoReporte(true);
+    setDatosReporte(null);
+    try {
+      const finDelDia = new Date(`${fechaReporte}T23:59:59`);
+      const isoToFetch = finDelDia.toISOString();
+
+      let allHistoData = [];
+      let fromRow = 0;
+      const pageSize = 1000;
+      let fetchMore = true;
+
+      while (fetchMore) {
+        const { data, error } = await supabase
+          .from('historial_fases')
+          .select('*')
+          .lte('fecha_registro', isoToFetch)
+          .order('fecha_registro', { ascending: true })
+          .range(fromRow, fromRow + pageSize - 1);
+
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          allHistoData = allHistoData.concat(data);
+          fromRow += pageSize;
+          if (data.length < pageSize) fetchMore = false;
+        } else {
+          fetchMore = false;
+        }
+      }
+
+      const latestFases = {};
+      allHistoData.forEach(h => {
+        if (!latestFases[h.proyecto_id]) latestFases[h.proyecto_id] = {};
+        latestFases[h.proyecto_id][h.tipo_fase] = h;
+      });
+
+      let proyectosParaReporte = proyectosFiltradosRaw.map(p => {
+        const fasesDelProyecto = latestFases[p.id] ? Object.values(latestFases[p.id]) : [];
+        const tr = fasesDelProyecto.reduce((sum, f) => sum + Number(f.porcentaje_real || 0), 0);
+        const avanceIndividual = fasesDelProyecto.length > 0 ? Math.round(tr / fasesDelProyecto.length) : 0;
+        return { ...p, avancePromedio: avanceIndividual };
+      });
+
+      const macroProyectosMapRep = proyectosParaReporte.reduce((acc, p) => {
+        const key = p.titulo || p.folio || 'Sin Titulo';
+        if (!acc[key]) {
+          acc[key] = { id: key, folio: p.folio, titulo: p.titulo, empresa: p.empresa, subProyectos: [] };
+        }
+        acc[key].subProyectos.push(p);
+        return acc;
+      }, {});
+
+      const macrosRep = Object.values(macroProyectosMapRep).map(macro => {
+        const total = macro.subProyectos.reduce((sum, sp) => sum + sp.avancePromedio, 0);
+        macro.avancePromedio = macro.subProyectos.length > 0 ? Math.round(total / macro.subProyectos.length) : 0;
+        return macro;
+      });
+
+      const regionesRep = Object.keys(REGIONES_MEXICO).map(regName => {
+        const estados = REGIONES_MEXICO[regName];
+        const proysEnRegion = proyectosParaReporte.filter(p => estados.includes(p.ciudad));
+        const sum = proysEnRegion.reduce((acc, p) => acc + p.avancePromedio, 0);
+        const avg = proysEnRegion.length > 0 ? Math.round(sum / proysEnRegion.length) : 0;
+        return { nombre: regName, avancePromedio: avg, totalFrentes: proysEnRegion.length };
+      }).filter(r => r.totalFrentes > 0); 
+
+      const gruposMapRep = proyectosParaReporte.reduce((acc, p) => {
+        const matches = [...(p.cede || '').matchAll(/\(([^)]+)\)/g)];
+        const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
+        if (!acc[nombreGrupo]) acc[nombreGrupo] = { nombre: nombreGrupo, subProyectos: [] };
+        acc[nombreGrupo].subProyectos.push(p);
+        return acc;
+      }, {});
+
+      const gruposRep = Object.values(gruposMapRep).map(g => {
+        const total = g.subProyectos.reduce((sum, p) => sum + p.avancePromedio, 0);
+        const avg = g.subProyectos.length > 0 ? Math.round(total / g.subProyectos.length) : 0;
+        return { nombre: g.nombre, avancePromedio: avg, totalFrentes: g.subProyectos.length };
+      });
+      gruposRep.sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {numeric: true}));
+
+      const sumFrentes = proyectosParaReporte.reduce((sum, p) => sum + p.avancePromedio, 0);
+      const promGlobal = proyectosParaReporte.length > 0 ? Math.round(sumFrentes / proyectosParaReporte.length) : 0;
+
+      setDatosReporte({
+        macros: macrosRep || [],
+        regiones: regionesRep || [],
+        grupos: gruposRep || [],
+        promedioGlobal: promGlobal || 0,
+        totalFrentesActivos: proyectosParaReporte.length || 0
+      });
+
+    } catch (err) {
+      alert("Hubo un error al generar el reporte histórico: " + err.message);
+    }
+    setCargandoReporte(false);
+  };
+
+  const handleDescargarPDF = async () => {
+    const input = document.getElementById('seccion-imprimir');
+    if (!input) return;
+
+    setGenerandoPDF(true);
+    await new Promise(resolve => setTimeout(resolve, 150)); 
+
+    try {
+      const canvas = await html2canvas(input, {
+        scale: 2, 
+        useCORS: true, 
+        backgroundColor: '#ffffff'
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      
+      const pdfWidth = 210; 
+      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+      
+      const pdf = new jsPDF({
+        orientation: 'p',
+        unit: 'mm',
+        format: [pdfWidth, Math.max(297, pdfHeight)] 
+      });
+      
+      pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, pdfHeight);
+      pdf.save(`Reporte_Operativo_${fechaReporte}.pdf`);
+      
+    } catch (error) {
+      console.error("Error al generar PDF:", error);
+      alert("Lo sentimos, hubo un error al crear el archivo PDF.");
+    } finally {
+      setGenerandoPDF(false);
+    }
+  };
+
+  let proyectosFiltradosRaw = proyectos || [];
   if (rolActual !== 'cliente' && empresaSeleccionada !== 'Todas') {
     proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
   }
@@ -192,16 +336,16 @@ export default function Dashboard({ modoEmbebido = false }) {
   }, {});
 
   const macroProyectos = Object.values(macroProyectosMap).map(macro => {
-    const fasesMacro = fases.filter(f => macro.subProyectos.some(sp => sp.id === f.proyecto_id));
+    const fasesMacro = fases.filter(f => macro.subProyectos?.some(sp => sp.id === f.proyecto_id));
     const tReal = fasesMacro.reduce((sum, f) => sum + Number(f.porcentaje_real || 0), 0);
     macro.avancePromedio = fasesMacro.length > 0 ? Math.round(tReal / fasesMacro.length) : 0;
-    macro.estadosArray = Array.from(macro.ciudades);
+    macro.estadosArray = Array.from(macro.ciudades || []);
     return macro;
   });
 
   let gruposDelMacro = [];
   if (macroSeleccionado) {
-    const gruposMap = macroSeleccionado.subProyectos.reduce((acc, sp) => {
+    const gruposMap = (macroSeleccionado.subProyectos || []).reduce((acc, sp) => {
       const matches = [...(sp.cede || '').matchAll(/\(([^)]+)\)/g)];
       const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
       
@@ -216,8 +360,8 @@ export default function Dashboard({ modoEmbebido = false }) {
     }, {});
 
     gruposDelMacro = Object.values(gruposMap).map(g => {
-      const total = g.subProyectos.reduce((sum, p) => sum + p.avancePromedio, 0);
-      g.avancePromedio = g.subProyectos.length > 0 ? Math.round(total / g.subProyectos.length) : 0;
+      const total = g.subProyectos?.reduce((sum, p) => sum + p.avancePromedio, 0) || 0;
+      g.avancePromedio = g.subProyectos?.length > 0 ? Math.round(total / g.subProyectos.length) : 0;
       return g;
     });
 
@@ -239,11 +383,11 @@ export default function Dashboard({ modoEmbebido = false }) {
   } else if (grupoSeleccionado) {
     donaAvance = grupoSeleccionado.avancePromedio;
     donaTitulo = `Avance: ${grupoSeleccionado.nombre}`;
-    donaSubtitulo = `Promedio de ${grupoSeleccionado.subProyectos.length} Frentes asignados`;
+    donaSubtitulo = `Promedio de ${grupoSeleccionado.subProyectos?.length || 0} Frentes asignados`;
   } else if (macroSeleccionado) {
     donaAvance = macroSeleccionado.avancePromedio;
     donaTitulo = `Avance: ${macroSeleccionado.titulo}`;
-    donaSubtitulo = `Promedio de ${macroSeleccionado.subProyectos.length} Frentes totales`;
+    donaSubtitulo = `Promedio de ${macroSeleccionado.subProyectos?.length || 0} Frentes totales`;
   }
 
   const donutData = [
@@ -273,7 +417,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   if (estadoSeleccionado !== 'Todos') {
     datosTabla = proyectosFiltrados.map(p => ({ ...p, tipo: 'frente' }));
   } else if (grupoSeleccionado) {
-    datosTabla = grupoSeleccionado.subProyectos.map(p => ({ ...p, tipo: 'frente' }));
+    datosTabla = grupoSeleccionado.subProyectos?.map(p => ({ ...p, tipo: 'frente' })) || [];
   } else if (macroSeleccionado) {
     datosTabla = gruposDelMacro; 
   } else {
@@ -294,10 +438,21 @@ export default function Dashboard({ modoEmbebido = false }) {
 
   return (
     <div style={{ padding: modoEmbebido ? '0' : '20px', fontFamily: 'sans-serif', backgroundColor: modoEmbebido ? 'transparent' : '#f4f6f9', minHeight: modoEmbebido ? 'auto' : '100vh' }}>
-      
+
+      {/* CSS PARA IMPRESIÓN */}
+      <style>{`
+        @media print {
+          body * { visibility: hidden; }
+          #seccion-imprimir, #seccion-imprimir * { visibility: visible; }
+          #seccion-imprimir { position: absolute; left: 0; top: 0; width: 100%; margin: 0; padding: 20px; }
+          .no-print { display: none !important; }
+          @page { size: portrait; margin: 10mm; }
+        }
+      `}</style>
+
       {!modoEmbebido && (
         <>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '20px', padding: '0 5px', flexWrap: 'wrap' }}>
+          <div className="no-print" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', marginBottom: '20px', padding: '0 5px', flexWrap: 'wrap' }}>
             <img src="/iconoERA.png" alt="Logo de Era Group" style={{ width: '100%', maxWidth: '70px', objectFit: 'contain' }} />
             {logoMostrar && (
               <>
@@ -307,7 +462,7 @@ export default function Dashboard({ modoEmbebido = false }) {
             )}
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', gap: '15px' }}>
+          <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', gap: '15px' }}>
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
               <h2 style={{ margin: 0, color: '#333', fontSize: '20px' }}>Portal de Gestion de Proyectos</h2>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -325,10 +480,10 @@ export default function Dashboard({ modoEmbebido = false }) {
       )}
 
       {loading ? (
-        <p style={{ textAlign: 'center', marginTop: '40px', fontSize: '18px' }}>Cargando informacion del dashboard...</p>
+        <p className="no-print" style={{ textAlign: 'center', marginTop: '40px', fontSize: '18px' }}>Cargando informacion del dashboard...</p>
       ) : (
         <>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '15px', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+          <div className="no-print" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '15px', marginBottom: '20px', backgroundColor: 'white', padding: '15px 20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
             
             {rolActual !== 'cliente' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
@@ -347,11 +502,20 @@ export default function Dashboard({ modoEmbebido = false }) {
                 {Object.keys(REGIONES_MEXICO).map(reg => (<option key={reg} value={reg}>{reg}</option>))}
               </select>
             </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', flex: 1 }}>
+              <button 
+                onClick={() => setModalReporteAbierto(true)} 
+                style={{ padding: '10px 20px', backgroundColor: '#6f42c1', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', fontWeight: 'bold', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}
+              >
+                🖨️ Generar Reporte PDF
+              </button>
+            </div>
             
           </div>
 
           {macroSeleccionado && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#e7f3ff', border: '1px solid #b6d4fe', padding: '12px 20px', borderRadius: '8px', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+            <div className="no-print" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#e7f3ff', border: '1px solid #b6d4fe', padding: '12px 20px', borderRadius: '8px', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
               <div>
                 <span style={{ fontSize: '11px', color: '#084298', fontWeight: 'bold', textTransform: 'uppercase', display: 'block', marginBottom: '2px' }}>Explorador de Filtros</span>
                 <strong style={{ fontSize: '16px', color: '#003366' }}>
@@ -359,23 +523,28 @@ export default function Dashboard({ modoEmbebido = false }) {
                   {grupoSeleccionado ? ` ➔ ${grupoSeleccionado.nombre}` : ''}
                 </strong>
                 <span style={{ fontSize: '13px', color: '#495057', marginLeft: '10px' }}>
-                  ({grupoSeleccionado ? grupoSeleccionado.subProyectos.length : macroSeleccionado.subProyectos.length} Frentes asignados)
+                  ({grupoSeleccionado ? grupoSeleccionado.subProyectos?.length || 0 : macroSeleccionado.subProyectos?.length || 0} Frentes asignados)
                 </span>
               </div>
-              <button 
-                onClick={() => { setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }}
-                style={{ padding: '8px 14px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
-              >
-                Volver a Vista Global
-              </button>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                {macroSeleccionado.url_reportes && (
+                  <a href={macroSeleccionado.url_reportes.startsWith('http') ? macroSeleccionado.url_reportes : `https://${macroSeleccionado.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ padding: '8px 14px', backgroundColor: '#0dcaf0', color: '#000', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>
+                    📁 Ver Reporte General
+                  </a>
+                )}
+                <button 
+                  onClick={() => { setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }}
+                  style={{ padding: '8px 14px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
+                >
+                  Volver a Vista Global
+                </button>
+              </div>
             </div>
           )}
 
-          <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', marginBottom: '25px' }}>
+          <div className="no-print" style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', marginBottom: '25px' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px', gap: '10px' }}>
               <div>
-                
-                {/* ETIQUETA DINÁMICA DEL ESTADO SELECCIONADO */}
                 <h3 style={{ margin: 0, color: '#333', fontSize: '18px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                   Cobertura Nacional
                   {estadoSeleccionado !== 'Todos' && (
@@ -426,14 +595,14 @@ export default function Dashboard({ modoEmbebido = false }) {
                                colorFill = obtenerColorAvance(subProyectoGrafica.avancePromedio);
                             }
                         } else if (grupoSeleccionado) {
-                            const frentesGrupo = grupoSeleccionado.subProyectos.filter(sp => sp.ciudad === nombreLimpio);
+                            const frentesGrupo = grupoSeleccionado.subProyectos?.filter(sp => sp.ciudad === nombreLimpio) || [];
                             if (frentesGrupo.length > 0) {
                                 const avg = Math.round(frentesGrupo.reduce((sum, p) => sum + p.avancePromedio, 0) / frentesGrupo.length);
                                 colorFill = obtenerColorAvance(avg);
                             }
                         } else if (macroSeleccionado) {
-                            if (macroSeleccionado.estadosArray.includes(nombreLimpio)) {
-                               const proysInState = macroSeleccionado.subProyectos.filter(sp => sp.ciudad === nombreLimpio);
+                            if (macroSeleccionado.estadosArray?.includes(nombreLimpio)) {
+                               const proysInState = macroSeleccionado.subProyectos?.filter(sp => sp.ciudad === nombreLimpio) || [];
                                const avg = proysInState.length > 0 ? Math.round(proysInState.reduce((sum, p) => sum + p.avancePromedio, 0) / proysInState.length) : 0;
                                colorFill = obtenerColorAvance(avg);
                             }
@@ -448,7 +617,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                         }
 
                         const esClickeable = proyectosEnEsteEstado.length > 0 && 
-                                             (regionSeleccionada === 'Todas' || REGIONES_MEXICO[regionSeleccionada].includes(nombreLimpio));
+                                             (regionSeleccionada === 'Todas' || (REGIONES_MEXICO[regionSeleccionada] || []).includes(nombreLimpio));
 
                         return (
                           <Geography
@@ -483,7 +652,7 @@ export default function Dashboard({ modoEmbebido = false }) {
             )}
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '30px' }}>
+          <div className="no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '30px' }}>
             
             {vistas.ver_dona && (
               <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', textAlign: 'center' }}>
@@ -529,7 +698,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                             <span style={{ fontSize: '12px', color: '#666' }}>{macro.folio}</span>
                           </div>
                           <div style={{ fontSize: '11px', color: '#888', marginBottom: '5px' }}>
-                            {macro.subProyectos.length} Frentes Activos
+                            {macro.subProyectos?.length || 0} Frentes Activos
                           </div>
                           <div style={{ width: '100%', backgroundColor: '#e9ecef', borderRadius: '4px', height: '8px', overflow: 'hidden', marginBottom: '5px' }}>
                             <div style={{ width: `${macro.avancePromedio}%`, backgroundColor: obtenerColorAvance(macro.avancePromedio), height: '100%' }}></div>
@@ -562,7 +731,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                       >
                         <div>
                           <strong style={{ fontSize: '13px', color: '#333', display: 'block', marginBottom: '4px' }}>{g.nombre}</strong>
-                          <span style={{ fontSize: '11px', color: '#666', display: 'block', marginBottom: '8px' }}>{g.subProyectos.length} Frentes asignados</span>
+                          <span style={{ fontSize: '11px', color: '#666', display: 'block', marginBottom: '8px' }}>{g.subProyectos?.length || 0} Frentes asignados</span>
                         </div>
                         <div>
                           <div style={{ width: '100%', backgroundColor: '#e9ecef', borderRadius: '4px', height: '6px', overflow: 'hidden' }}>
@@ -623,7 +792,7 @@ export default function Dashboard({ modoEmbebido = false }) {
           </div>
 
           {subProyectoGrafica && (
-            <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 15px rgba(0,0,0,0.1)', marginBottom: '30px', borderTop: '4px solid #007bff' }}>
+            <div className="no-print" style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 4px 15px rgba(0,0,0,0.1)', marginBottom: '30px', borderTop: '4px solid #007bff' }}>
               
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
                 <h3 style={{ margin: 0, color: '#007bff', fontSize: '20px' }}>Avance Detallado: {subProyectoGrafica.cede}</h3>
@@ -653,10 +822,10 @@ export default function Dashboard({ modoEmbebido = false }) {
                       
                       {!faseInteractiva ? (
                         <p style={{ color: '#856404', fontSize: '12px', margin: 0 }}>Haz clic sobre una barra de porcentaje ("Real") en la grafica de arriba para leer los comentarios sobre esa fase.</p>
-                      ) : faseInteractiva.comentarios.length === 0 ? (
+                      ) : faseInteractiva.comentarios?.length === 0 ? (
                         <p style={{ color: '#28a745', fontSize: '13px', margin: 0, fontWeight: 'bold' }}>Todo en orden. Sin comentarios.</p>
                       ) : (
-                        faseInteractiva.comentarios.map((c, i) => (
+                        faseInteractiva.comentarios?.map((c, i) => (
                           <div key={i} style={{ backgroundColor: 'white', padding: '10px', borderRadius: '4px', fontSize: '13px', color: '#333', marginTop: '5px', border: '1px solid #ffeeba' }}>{c.texto}</div>
                         ))
                       )}
@@ -668,7 +837,7 @@ export default function Dashboard({ modoEmbebido = false }) {
           )}
 
           {vistas.ver_tabla && (
-            <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+            <div className="no-print" style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
               
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '15px', marginBottom: '15px' }}>
                 <div>
@@ -698,7 +867,6 @@ export default function Dashboard({ modoEmbebido = false }) {
                           {estadoSeleccionado !== 'Todos' || grupoSeleccionado ? 'Estado (Ubicacion)' : 'Alcance Geografico'}
                         </th>
                         <th style={{ padding: '12px' }}>Avance Actual</th>
-                        <th style={{ padding: '12px', textAlign: 'center' }}>Reportes Documentales</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -747,20 +915,20 @@ export default function Dashboard({ modoEmbebido = false }) {
                                 )}
                             </td>
                             <td style={{ padding: '10px', textAlign: 'left' }}>
-                               {fila.tipo === 'grupo' ? `${fila.subProyectos.length} Frentes asignados` : fila.empresa}
+                               {fila.tipo === 'grupo' ? `${fila.subProyectos?.length || 0} Frentes asignados` : fila.empresa}
                             </td>
                             <td style={{ padding: '10px', textAlign: 'left' }}>
                                 {fila.tipo === 'macro' && (
                                   <>
-                                    <span style={{ fontSize: '12px', color: '#666' }}>{fila.subProyectos.length} Frentes totales</span><br/>
-                                    <span style={{ fontSize: '11px', color: '#888' }}>{fila.estadosArray.length} Estado(s)</span>
+                                    <span style={{ fontSize: '12px', color: '#666' }}>{fila.subProyectos?.length || 0} Frentes totales</span><br/>
+                                    <span style={{ fontSize: '11px', color: '#888' }}>{fila.estadosArray?.length || 0} Estado(s)</span>
                                   </>
                                 )}
                                 {fila.tipo === 'grupo' && (
                                   <>
                                     <span style={{ fontSize: '12px', color: '#666' }}>Distribucion Regional</span><br/>
                                     <span style={{ fontSize: '11px', color: '#888' }}>
-                                      {new Set(fila.subProyectos.map(s => s.ciudad)).size} Estado(s)
+                                      {new Set((fila.subProyectos || []).map(s => s.ciudad)).size} Estado(s)
                                     </span>
                                   </>
                                 )}
@@ -773,13 +941,6 @@ export default function Dashboard({ modoEmbebido = false }) {
                                 {fila.avancePromedio}%
                               </span>
                             </td>
-                            <td style={{ padding: '12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
-                              {fila.url_reportes ? (
-                                <a href={fila.url_reportes.startsWith('http') ? fila.url_reportes : `https://${fila.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
-                              ) : (
-                                <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin enlace</span>
-                              )}
-                            </td>
                           </tr>
                         )
                       })}
@@ -791,6 +952,157 @@ export default function Dashboard({ modoEmbebido = false }) {
           )}
         </>
       )}
+
+      {/* MODAL DE DESCARGA DE REPORTE DIARIO PDF */}
+      {modalReporteAbierto && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', zIndex: 2000, padding: '20px', boxSizing: 'border-box', overflowY: 'auto' }}>
+           <div style={{ backgroundColor: '#f8f9fa', padding: '25px', borderRadius: '8px', width: '100%', maxWidth: '850px', boxShadow: '0 10px 25px rgba(0,0,0,0.2)', marginTop: '20px' }}>
+              <h2 style={{ marginTop: 0, color: '#003366' }}>Generar Reporte Diario de Estatus</h2>
+              <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>Selecciona el día en el calendario para viajar en el tiempo y ver cómo estaba el proyecto en esa fecha.</p>
+              
+              <div style={{ display: 'flex', gap: '15px', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap' }}>
+                 <input 
+                   type="date" 
+                   value={fechaReporte} 
+                   onChange={e => setFechaReporte(e.target.value)} 
+                   style={{ padding: '10px', borderRadius: '4px', border: '1px solid #ccc', fontSize: '14px' }}
+                 />
+                 <button onClick={generarDatosReporte} style={{ padding: '10px 15px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                   {cargandoReporte ? 'Cargando datos...' : 'Cargar Datos del Día'}
+                 </button>
+                 
+                 <button onClick={handleDescargarPDF} disabled={!datosReporte || generandoPDF || cargandoReporte} style={{ padding: '10px 15px', backgroundColor: datosReporte ? '#28a745' : '#e2e3e5', color: datosReporte ? 'white' : '#666', border: 'none', borderRadius: '4px', cursor: datosReporte ? 'pointer' : 'not-allowed', fontWeight: 'bold' }}>
+                   {generandoPDF ? 'Generando PDF...' : 'Descargar PDF Directo'}
+                 </button>
+                 
+                 <button onClick={() => setModalReporteAbierto(false)} style={{ padding: '10px 15px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold', marginLeft: 'auto' }}>
+                   Cerrar
+                 </button>
+              </div>
+
+              {datosReporte && (
+                 <div id="seccion-imprimir" style={{ padding: '30px', backgroundColor: 'white', border: '1px solid #dee2e6', borderRadius: '4px', minWidth: '800px' }}>
+                    
+                    <div style={{ borderBottom: '3px solid #003366', paddingBottom: '15px', marginBottom: '25px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+                       <div>
+                         <h1 style={{ margin: 0, fontSize: '28px', color: '#003366' }}>Reporte de Estatus Operativo</h1>
+                         <h3 style={{ margin: '8px 0 0 0', color: '#555', fontSize: '16px' }}>Corte al día: {new Date(fechaReporte + 'T12:00:00').toLocaleDateString('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</h3>
+                       </div>
+                       {logoMostrar ? (
+                         <img src={logoMostrar} alt="Logo" style={{ height: '60px', objectFit: 'contain' }} />
+                       ) : (
+                         <img src="/iconoERA.png" alt="Logo ERA" style={{ height: '50px', objectFit: 'contain' }} />
+                       )}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '30px', marginBottom: '30px', alignItems: 'center', backgroundColor: '#f8f9fa', padding: '20px', borderRadius: '8px' }}>
+                       <div style={{ width: '180px', height: '180px', position: 'relative' }}>
+                          <ResponsiveContainer>
+                            <PieChart>
+                               <Pie data={[{value: datosReporte.promedioGlobal}, {value: 100 - datosReporte.promedioGlobal}]} innerRadius={55} outerRadius={80} startAngle={90} endAngle={-270} dataKey="value" isAnimationActive={false}>
+                                  <Cell fill={obtenerColorAvance(datosReporte.promedioGlobal)} />
+                                  <Cell fill="#e9ecef" />
+                               </Pie>
+                            </PieChart>
+                          </ResponsiveContainer>
+                          <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', fontSize: '26px', fontWeight: 'bold', color: '#333' }}>
+                            {datosReporte.promedioGlobal}%
+                          </div>
+                       </div>
+                       <div>
+                          <h2 style={{ margin: '0 0 5px 0', color: '#333', fontSize: '20px' }}>Avance Global Acumulado</h2>
+                          <p style={{ margin: 0, color: '#666', fontSize: '14px', lineHeight: '1.5' }}>
+                            Este gráfico representa el promedio real de progreso de todos los frentes activos extraídos hasta la fecha de corte seleccionada.
+                            <br/><br/>
+                            <strong>Región / Filtro aplicado:</strong> {regionSeleccionada === 'Todas' ? 'Cobertura Nacional' : `Región ${regionSeleccionada}`} <br/>
+                            <strong>Empresa:</strong> {empresaSeleccionada} <br/>
+                            <strong>Total de Frentes en operación:</strong> {datosReporte.totalFrentesActivos}
+                          </p>
+                       </div>
+                    </div>
+
+                    {datosReporte.regiones?.length > 0 && (
+                      <>
+                        <h3 style={{ margin: '0 0 15px 0', color: '#003366', fontSize: '18px', borderBottom: '2px solid #e9ecef', paddingBottom: '8px' }}>Desempeño por Región Geográfica</h3>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', marginBottom: '30px' }}>
+                           {datosReporte.regiones.map(reg => (
+                              <div key={reg.nombre} style={{ backgroundColor: '#f8f9fa', padding: '12px', borderRadius: '6px', border: '1px solid #dee2e6' }}>
+                                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
+                                    <strong style={{ color: '#333', fontSize: '14px' }}>{reg.nombre}</strong>
+                                    <span style={{ fontSize: '12px', color: '#666' }}>{reg.totalFrentes} Frentes</span>
+                                 </div>
+                                 <div style={{ width: '100%', height: '10px', backgroundColor: '#e9ecef', borderRadius: '5px', overflow: 'hidden', marginBottom: '5px' }}>
+                                    <div style={{ width: `${reg.avancePromedio}%`, height: '100%', backgroundColor: obtenerColorAvance(reg.avancePromedio) }}></div>
+                                 </div>
+                                 <div style={{ textAlign: 'right', fontWeight: 'bold', fontSize: '12px', color: obtenerColorAvance(reg.avancePromedio) }}>
+                                    {reg.avancePromedio}%
+                                 </div>
+                              </div>
+                           ))}
+                        </div>
+                      </>
+                    )}
+
+                    {datosReporte.grupos?.length > 0 && (
+                      <>
+                        <h3 style={{ margin: '0 0 15px 0', color: '#003366', fontSize: '18px', borderBottom: '2px solid #e9ecef', paddingBottom: '8px' }}>Estatus por Grupo Operativo</h3>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '30px' }}>
+                           {datosReporte.grupos.map(g => (
+                              <div key={g.nombre} style={{ backgroundColor: 'white', padding: '10px', borderRadius: '6px', border: '1px solid #dee2e6' }}>
+                                 <strong style={{ color: '#333', fontSize: '13px', display: 'block', marginBottom: '4px' }}>{g.nombre}</strong>
+                                 <span style={{ fontSize: '11px', color: '#666', display: 'block', marginBottom: '6px' }}>{g.totalFrentes} Frentes asignados</span>
+                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                    <div style={{ flex: 1, height: '6px', backgroundColor: '#e9ecef', borderRadius: '3px', overflow: 'hidden' }}>
+                                       <div style={{ width: `${g.avancePromedio}%`, height: '100%', backgroundColor: obtenerColorAvance(g.avancePromedio) }}></div>
+                                    </div>
+                                    <span style={{ fontSize: '11px', fontWeight: 'bold', color: obtenerColorAvance(g.avancePromedio) }}>{g.avancePromedio}%</span>
+                                 </div>
+                              </div>
+                           ))}
+                        </div>
+                      </>
+                    )}
+
+                    <h3 style={{ margin: '0 0 15px 0', color: '#003366', fontSize: '18px', borderBottom: '2px solid #e9ecef', paddingBottom: '8px' }}>Desglose por Proyecto General</h3>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                       <thead>
+                          <tr style={{ backgroundColor: '#e9ecef', borderBottom: '2px solid #adb5bd' }}>
+                             <th style={{ padding: '12px', textAlign: 'left', color: '#333' }}>Proyecto General</th>
+                             <th style={{ padding: '12px', textAlign: 'left', color: '#333' }}>Empresa</th>
+                             <th style={{ padding: '12px', textAlign: 'left', color: '#333' }}>Progreso de la Obra</th>
+                             <th style={{ padding: '12px', textAlign: 'right', color: '#333' }}>Porcentaje</th>
+                          </tr>
+                       </thead>
+                       <tbody>
+                          {datosReporte.macros?.length === 0 ? (
+                            <tr><td colSpan="4" style={{ padding: '20px', textAlign: 'center', color: '#666' }}>No había datos registrados para esta fecha.</td></tr>
+                          ) : (
+                            datosReporte.macros?.map(m => (
+                               <tr key={m.id} style={{ borderBottom: '1px solid #eee' }}>
+                                  <td style={{ padding: '12px', color: '#333' }}>
+                                    <strong style={{ fontSize: '14px' }}>{m.titulo}</strong> <br/>
+                                    <span style={{ fontSize: '11px', color: '#666' }}>{m.folio} • {m.subProyectos?.length || 0} Frentes operativos</span>
+                                  </td>
+                                  <td style={{ padding: '12px', color: '#555' }}>{m.empresa}</td>
+                                  <td style={{ padding: '12px', width: '45%' }}>
+                                     <div style={{ width: '100%', height: '14px', backgroundColor: '#e9ecef', borderRadius: '8px', overflow: 'hidden', border: '1px solid #dee2e6' }}>
+                                        <div style={{ width: `${m.avancePromedio}%`, height: '100%', backgroundColor: obtenerColorAvance(m.avancePromedio) }}></div>
+                                     </div>
+                                  </td>
+                                  <td style={{ padding: '12px', textAlign: 'right', fontWeight: 'bold', fontSize: '15px', color: obtenerColorAvance(m.avancePromedio) }}>
+                                    {m.avancePromedio}%
+                                  </td>
+                               </tr>
+                            ))
+                          )}
+                       </tbody>
+                    </table>
+                 </div>
+              )}
+           </div>
+        </div>
+      )}
+
     </div>
   )
 }

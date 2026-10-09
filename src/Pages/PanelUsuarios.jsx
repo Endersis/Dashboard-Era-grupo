@@ -15,6 +15,18 @@ const ESTADOS_MEXICO = [
 ]
 const TIPOS_FASES = ['Site', 'Cableado', 'Canalizacion', 'CCTV', 'Fibra', 'Control de acceso']
 
+// AUTO-CORRECTOR PARA LIMPIAR ERRORES DEL EXCEL
+const normalizarEstado = (nombreMapa) => {
+  if (!nombreMapa) return ESTADOS_MEXICO[0]
+  let n = nombreMapa.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+  if (n === "distrito federal" || n === "cdmx") return "Ciudad de México"
+  if (n === "mexico" || n === "estado de mexico") return "Estado de México"
+  if (n.includes("coahuila")) return "Coahuila"
+  if (n.includes("michoacan")) return "Michoacán"
+  if (n.includes("veracruz")) return "Veracruz"
+  return ESTADOS_MEXICO.find(e => e.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim() === n) || ESTADOS_MEXICO[0]
+}
+
 export default function PanelUsuarios() {
   const [vistaActiva, setVistaActiva] = useState('gestion') 
 
@@ -27,7 +39,6 @@ export default function PanelUsuarios() {
   const [busquedaFolio, setBusquedaFolio] = useState('')
   const [isImporting, setIsImporting] = useState(false)
 
-  // AGRUPACIÓN DOBLE (EMPRESA -> PROYECTO MAESTRO)
   const [empresasExpandidas, setEmpresasExpandidas] = useState({})
   const [proyectosExpandidos, setProyectosExpandidos] = useState({})
 
@@ -56,9 +67,10 @@ export default function PanelUsuarios() {
 
   const [isHistorialModalOpen, setIsHistorialModalOpen] = useState(false)
   const [historialDatos, setHistorialDatos] = useState([])
-  
-  // NUEVO ESTADO PARA EL CALENDARIO DEL HISTORIAL
   const [fechaFiltroHistorial, setFechaFiltroHistorial] = useState('')
+
+  const fechaLocalHoy = new Date().toLocaleDateString('en-CA');
+  const [fechaRegistroModal, setFechaRegistroModal] = useState(fechaLocalHoy)
 
   const [modalLinkInfo, setModalLinkInfo] = useState({ isOpen: false, macroTitulo: '', empresa: '', urlActual: '' })
 
@@ -189,7 +201,7 @@ export default function PanelUsuarios() {
             cede: cedeSegura,
             email_cliente: fila.email_cliente ? String(fila.email_cliente).trim() : 'sin_correo@cliente.com',
             responsable: fila.responsable ? String(fila.responsable).trim() : 'Por asignar',
-            ciudad: fila.ciudad ? String(fila.ciudad).trim() : ESTADOS_MEXICO[0],
+            ciudad: fila.ciudad ? normalizarEstado(String(fila.ciudad)) : ESTADOS_MEXICO[0], // Auto-corrección al importar
             fecha_inicio: formatearFecha(fila.fecha_inicio),
             fecha_corte: formatearFecha(fila.fecha_corte),
             estatus: fila.estatus ? String(fila.estatus).trim() : 'Pendiente inicio',
@@ -324,7 +336,7 @@ export default function PanelUsuarios() {
 
       setIsModalOpen(false)
       fetchUsuarioYProyectos()
-      alert('Frente de proyecto guardado con exito')
+      alert('Frente de proyecto guardado con éxito')
     } catch (error) {
       console.error("Error al crear:", error)
       alert('Error de base de datos: ' + error.message)
@@ -332,18 +344,38 @@ export default function PanelUsuarios() {
   }
 
   const abrirModalEditar = (proyecto) => {
-    setProyectoEditando({ ...proyecto })
+    // Al abrir, forzamos la normalización del estado por si el CSV traía basura
+    setProyectoEditando({ 
+      ...proyecto,
+      ciudad: normalizarEstado(proyecto.ciudad)
+    })
     setIsEditModalOpen(true)
   }
 
   const handleActualizarProyecto = async (e) => {
     e.preventDefault()
     try {
-      const { error } = await supabase.from('proyectos').update(proyectoEditando).eq('id', proyectoEditando.id)
+      // Creamos un payload puro solo con columnas válidas (Evita silencios de error en Supabase)
+      const payloadEstricto = {
+        folio: proyectoEditando.folio,
+        titulo: proyectoEditando.titulo,
+        cede: proyectoEditando.cede,
+        ciudad: proyectoEditando.ciudad,
+        fecha_inicio: proyectoEditando.fecha_inicio,
+        fecha_corte: proyectoEditando.fecha_corte,
+        responsable: proyectoEditando.responsable,
+        email_cliente: proyectoEditando.email_cliente,
+        estatus: proyectoEditando.estatus,
+        empresa: proyectoEditando.empresa // Se conserva la empresa original
+      };
+
+      const { error } = await supabase.from('proyectos').update(payloadEstricto).eq('id', proyectoEditando.id)
+      
       if (error) throw error
+      
       setIsEditModalOpen(false)
       fetchUsuarioYProyectos() 
-      alert('Frente actualizado con exito')
+      alert('Frente actualizado con éxito')
     } catch (error) {
       console.error("Error al actualizar:", error)
       alert('Error de base de datos: ' + error.message)
@@ -351,7 +383,7 @@ export default function PanelUsuarios() {
   }
 
   const handleEliminarProyecto = async (id_proyecto) => {
-    const confirmar = window.confirm('¿Estas seguro de que deseas eliminar este frente especifico? Los datos se borraran permanentemente.')
+    const confirmar = window.confirm('¿Estás seguro de que deseas eliminar este frente específico? Los datos se borrarán permanentemente.')
     if (!confirmar) return
     try {
       await supabase.from('historial_fases').delete().eq('proyecto_id', id_proyecto)
@@ -365,7 +397,7 @@ export default function PanelUsuarios() {
   }
 
   const handleEliminarMacroProyecto = async (nombreEmpresa, tituloMacro) => {
-    const confirmar = window.confirm(`ADVERTENCIA:\n\n¿Estas seguro de que deseas ELIMINAR el proyecto general "${tituloMacro}" y TODOS sus frentes?\n\nEsta accion borrara de forma permanente sus fases e historiales.`);
+    const confirmar = window.confirm(`ADVERTENCIA:\n\n¿Estás seguro de que deseas ELIMINAR el proyecto general "${tituloMacro}" y TODOS sus frentes?\n\nEsta acción borrará de forma permanente sus fases e historiales.`);
     if (!confirmar) return
 
     try {
@@ -381,7 +413,7 @@ export default function PanelUsuarios() {
       if (error) throw error
       
       fetchUsuarioYProyectos()
-      alert(`Se elimino el proyecto "${tituloMacro}" con exito.`)
+      alert(`Se eliminó el proyecto "${tituloMacro}" con éxito.`)
     } catch (error) {
       alert('Hubo un error al eliminar el proyecto general: ' + error.message)
     }
@@ -404,19 +436,99 @@ export default function PanelUsuarios() {
     setFasesForm(nuevasFases)
   }
 
+  const obtenerFechaConHoraReal = (fechaInput) => {
+    const ahora = new Date();
+    const horas = String(ahora.getHours()).padStart(2, '0');
+    const mins = String(ahora.getMinutes()).padStart(2, '0');
+    const secs = String(ahora.getSeconds()).padStart(2, '0');
+    return new Date(`${fechaInput}T${horas}:${mins}:${secs}`).toISOString();
+  }
+
+  const sincronizarFasesEstadoActual = async (idsProyectos, forzarEstructuraFases = null) => {
+    const { data: todoHistorial } = await supabase
+      .from('historial_fases')
+      .select('*')
+      .in('proyecto_id', idsProyectos);
+    
+    const latestFases = {};
+    if (todoHistorial) {
+      todoHistorial.forEach(h => {
+        const key = `${h.proyecto_id}_${h.tipo_fase}`;
+        if (!latestFases[key]) {
+          latestFases[key] = h;
+        } else {
+          if (new Date(h.fecha_registro) >= new Date(latestFases[key].fecha_registro)) {
+            latestFases[key] = h;
+          }
+        }
+      });
+    }
+
+    if (forzarEstructuraFases) {
+       const nuevasFasesAInsertar = forzarEstructuraFases.map(f => {
+           const key = `${f.proyecto_id}_${f.tipo_fase}`;
+           const latest = latestFases[key];
+           if (latest) {
+               return {
+                   proyecto_id: f.proyecto_id,
+                   tipo_fase: f.tipo_fase,
+                   porcentaje_estimado: latest.porcentaje_estimado,
+                   porcentaje_real: latest.porcentaje_real,
+                   comentario: latest.comentario
+               };
+           } else {
+               return {
+                   proyecto_id: f.proyecto_id,
+                   tipo_fase: f.tipo_fase,
+                   porcentaje_estimado: 0,
+                   porcentaje_real: 0,
+                   comentario: ''
+               };
+           }
+       });
+
+       await supabase.from('fases').delete().in('proyecto_id', idsProyectos);
+       if (nuevasFasesAInsertar.length > 0) {
+           await supabase.from('fases').insert(nuevasFasesAInsertar);
+       }
+    } else {
+       const { data: fasesActuales } = await supabase.from('fases').select('*').in('proyecto_id', idsProyectos);
+       if (!fasesActuales) return;
+
+       for (const f of fasesActuales) {
+           const key = `${f.proyecto_id}_${f.tipo_fase}`;
+           if (latestFases[key]) {
+               await supabase.from('fases').update({
+                   porcentaje_estimado: latestFases[key].porcentaje_estimado,
+                   porcentaje_real: latestFases[key].porcentaje_real,
+                   comentario: latestFases[key].comentario
+               }).eq('id', f.id);
+           } else {
+               await supabase.from('fases').update({
+                   porcentaje_estimado: 0,
+                   porcentaje_real: 0,
+                   comentario: ''
+               }).eq('id', f.id);
+           }
+       }
+    }
+  };
+
   const abrirModalFases = async (proyectoRegion) => {
     setProyectoActivo(proyectoRegion)
     const { data: fasesGuardadas } = await supabase.from('fases').select('*').eq('proyecto_id', proyectoRegion.id).order('id', { ascending: true })
     const fasesPreparadas = fasesGuardadas ? fasesGuardadas.map(f => ({ ...f, aplica: true })) : []
     setFasesForm(fasesPreparadas)
     setNuevaFaseNombre('') 
+    setFechaRegistroModal(fechaLocalHoy) 
     setIsFasesModalOpen(true)
   }
 
   const handleGuardarFasesIndividual = async (e) => {
     e.preventDefault()
     try {
-      const fasesAInsertar = fasesForm.filter(f => f.aplica === true).map(f => {
+      const fasesValidas = fasesForm.filter(f => f.aplica === true);
+      const historialAInsertar = fasesValidas.map(f => {
         const pReal = Number(f.porcentaje_real) || 0;
         const pEst = Number(f.porcentaje_estimado) || 0;
         return {
@@ -424,21 +536,21 @@ export default function PanelUsuarios() {
           tipo_fase: f.tipo_fase,
           porcentaje_estimado: pEst,
           porcentaje_real: pReal,
-          comentario: pReal >= pEst ? '' : (f.comentario || '')
+          comentario: pReal >= pEst ? '' : (f.comentario || ''),
+          fecha_registro: obtenerFechaConHoraReal(fechaRegistroModal)
         }
       })
 
-      await supabase.from('fases').delete().eq('proyecto_id', proyectoActivo.id)
-
-      if (fasesAInsertar.length > 0) {
-        const { error: errorFases } = await supabase.from('fases').insert(fasesAInsertar)
-        if (errorFases) throw errorFases
-        const { error: errorHistorial } = await supabase.from('historial_fases').insert(fasesAInsertar)
+      if (historialAInsertar.length > 0) {
+        const { error: errorHistorial } = await supabase.from('historial_fases').insert(historialAInsertar)
         if (errorHistorial) throw errorHistorial
       }
 
+      const estructuraDeseada = fasesValidas.map(f => ({ proyecto_id: proyectoActivo.id, tipo_fase: f.tipo_fase }));
+      await sincronizarFasesEstadoActual([proyectoActivo.id], estructuraDeseada);
+
       setIsFasesModalOpen(false)
-      alert('Avance individual guardado con exito')
+      alert('Avance registrado y sincronizado con éxito.')
       fetchUsuarioYProyectos()
     } catch (error) {
       alert('Error al guardar fases: ' + error.message)
@@ -459,47 +571,50 @@ export default function PanelUsuarios() {
     
     setFasesForm(fasesPreparadas)
     setNuevaFaseNombre('') 
+    setFechaRegistroModal(fechaLocalHoy) 
     setIsFasesMasivoModalOpen(true)
   }
 
   const handleGuardarFasesMasivo = async (e) => {
     e.preventDefault()
-    const confirmacion = window.confirm(`ATENCION: Esta accion sobrescribira las fases y avances de TODOS los ${macroActivoData.subProyectos.length} frentes de este proyecto.\n\n¿Deseas continuar?`)
+    const confirmacion = window.confirm(`ATENCIÓN: Esta acción registrará el avance en TODOS los ${macroActivoData.subProyectos.length} frentes de este proyecto.\n\n¿Deseas continuar?`)
     if (!confirmacion) return;
 
     try {
       const idsProyectos = macroActivoData.subProyectos.map(p => p.id)
       const fasesValidas = fasesForm.filter(f => f.aplica === true)
 
-      let fasesAInsertarMasivas = []
+      let historialAInsertarMasivas = []
+      let estructuraDeseadaMasiva = []
+
       idsProyectos.forEach(idProy => {
           fasesValidas.forEach(f => {
               const pReal = Number(f.porcentaje_real) || 0;
               const pEst = Number(f.porcentaje_estimado) || 0;
-              fasesAInsertarMasivas.push({
+              historialAInsertarMasivas.push({
                   proyecto_id: idProy,
                   tipo_fase: f.tipo_fase,
                   porcentaje_estimado: pEst,
                   porcentaje_real: pReal,
-                  comentario: pReal >= pEst ? '' : (f.comentario || '')
-              })
+                  comentario: pReal >= pEst ? '' : (f.comentario || ''),
+                  fecha_registro: obtenerFechaConHoraReal(fechaRegistroModal)
+              });
+              estructuraDeseadaMasiva.push({ proyecto_id: idProy, tipo_fase: f.tipo_fase });
           })
       })
 
-      await supabase.from('fases').delete().in('proyecto_id', idsProyectos)
-
-      if (fasesAInsertarMasivas.length > 0) {
-          const { error: errFases } = await supabase.from('fases').insert(fasesAInsertarMasivas)
-          if (errFases) throw errFases
-          const { error: errHistorial } = await supabase.from('historial_fases').insert(fasesAInsertarMasivas)
+      if (historialAInsertarMasivas.length > 0) {
+          const { error: errHistorial } = await supabase.from('historial_fases').insert(historialAInsertarMasivas)
           if (errHistorial) throw errHistorial
       }
 
+      await sincronizarFasesEstadoActual(idsProyectos, estructuraDeseadaMasiva);
+
       setIsFasesMasivoModalOpen(false)
-      alert('Actualizacion masiva aplicada a todos los frentes con exito.')
+      alert('Actualización masiva registrada con éxito.')
       fetchUsuarioYProyectos()
     } catch(error) {
-        alert('Error en la actualizacion masiva: ' + error.message)
+        alert('Error en la actualización masiva: ' + error.message)
     }
   }
 
@@ -511,7 +626,6 @@ export default function PanelUsuarios() {
       
       setHistorialDatos(data || [])
       
-      // AUTO-SELECCIONAR EL DÍA DEL REGISTRO MÁS RECIENTE
       if (data && data.length > 0) {
         const fechaLocal = new Date(data[0].fecha_registro);
         const mes = String(fechaLocal.getMonth() + 1).padStart(2, '0');
@@ -528,16 +642,44 @@ export default function PanelUsuarios() {
     }
   }
 
+  const handleBorrarRegistroHistorial = async (registro) => {
+    const confirmar = window.confirm(`¿Seguro que deseas borrar el registro de "${registro.tipo_fase}" del ${new Date(registro.fecha_registro).toLocaleDateString()}?\n\nEl Dashboard retrocederá automáticamente al avance anterior.`);
+    if (!confirmar) return;
+
+    try {
+      let query;
+      if (registro.id) {
+        query = supabase.from('historial_fases').delete().eq('id', registro.id);
+      } else {
+        query = supabase.from('historial_fases').delete().eq('proyecto_id', registro.proyecto_id).eq('tipo_fase', registro.tipo_fase).eq('fecha_registro', registro.fecha_registro);
+      }
+      
+      const { error } = await query;
+      if (error) throw error;
+
+      setHistorialDatos(prev => prev.filter(h => h !== registro));
+      await sincronizarFasesEstadoActual([registro.proyecto_id]);
+      fetchUsuarioYProyectos();
+    } catch (error) {
+      alert('Error al borrar el registro: ' + error.message);
+    }
+  };
+
   const handleBorrarHistorial = async () => {
-    const confirmar = window.confirm('¿Estas seguro de que deseas borrar todo el historial de este proyecto?');
+    const confirmar = window.confirm('¿Estás seguro de que deseas borrar toda la bitácora de historial de este proyecto?\n\nTus barras de avance actuales en el Dashboard se resetearán a 0%, pero la lista de Fases seguirá existiendo.');
     if (!confirmar) return;
 
     try {
       const { error } = await supabase.from('historial_fases').delete().eq('proyecto_id', proyectoActivo.id);
       if (error) throw error;
+      
       setHistorialDatos([]); 
       setFechaFiltroHistorial('');
-      alert('Historial borrado con exito.');
+      
+      await supabase.from('fases').update({ porcentaje_estimado: 0, porcentaje_real: 0, comentario: '' }).eq('proyecto_id', proyectoActivo.id);
+      
+      fetchUsuarioYProyectos();
+      alert('Historial de bitácora borrado con éxito.');
     } catch (error) {
       alert('Hubo un error al borrar el historial: ' + error.message);
     }
@@ -594,7 +736,6 @@ export default function PanelUsuarios() {
     setProyectosExpandidos(prev => ({ ...prev, [key]: !prev[key] }));
   }
 
-  // --- LÓGICA DE FILTRADO PARA EL HISTORIAL ---
   const historialFiltrado = historialDatos.filter(h => {
     if (!fechaFiltroHistorial) return true;
     const fechaLocal = new Date(h.fecha_registro);
@@ -768,7 +909,6 @@ export default function PanelUsuarios() {
         </>
       )}
 
-      {/* MODAL ENLACE MASIVO */}
       {modalLinkInfo.isOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1100 }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -793,7 +933,6 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL CREAR NUEVO FRENTE (O PROYECTO NUEVO) MINIMALISTA */}
       {isModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -915,7 +1054,6 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL EDITAR FRENTE INDIVIDUAL */}
       {isEditModalOpen && proyectoEditando && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '500px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -986,17 +1124,30 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL FASES MASIVAS */}
       {isFasesMasivoModalOpen && macroActivoData && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <div style={{ backgroundColor: '#fff3cd', color: '#856404', padding: '10px', borderRadius: '4px', marginBottom: '15px', borderLeft: '4px solid #ffeeba', fontSize: '13px' }}>
-              <strong>Aviso:</strong> Los cambios que guardes aqui se aplicaran a TODOS los {macroActivoData.subProyectos.length} frentes de este proyecto, sobreescribiendo sus avances individuales actuales.
+              <strong>Aviso:</strong> Los cambios que guardes aqui se aplicaran a TODOS los {macroActivoData.subProyectos.length} frentes de este proyecto.
             </div>
             <h3 style={{ marginTop: 0, marginBottom: '5px', color: '#003366' }}>Actualizacion Masiva de Fases</h3>
             <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#6c757d' }}>Proyecto: {macroActivoData.tituloProyecto}</p>
             
             <form onSubmit={handleGuardarFasesMasivo}>
+              
+              <div style={{ marginBottom: '15px', padding: '10px 15px', backgroundColor: '#e7f3ff', borderRadius: '4px', border: '1px solid #b6d4fe' }}>
+                <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#084298', display: 'block', marginBottom: '5px' }}>
+                  📅 Fecha real de estos avances (Por defecto hoy):
+                </label>
+                <input 
+                  type="date" 
+                  value={fechaRegistroModal} 
+                  onChange={(e) => setFechaRegistroModal(e.target.value)} 
+                  style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', outline: 'none', width: '100%', boxSizing: 'border-box' }} 
+                  required 
+                />
+              </div>
+
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '25px', padding: '15px', backgroundColor: '#e9ecef', borderRadius: '4px' }}>
                 <input type="text" placeholder="Agregar nueva fase..." value={nuevaFaseNombre} onChange={(e) => setNuevaFaseNombre(e.target.value)} style={{ flex: 1, minWidth: '150px', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
                 <button type="button" onClick={agregarNuevaFaseLista} style={{ padding: '10px 15px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Anadir a la lista</button>
@@ -1046,7 +1197,6 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL FASES INDIVIDUALES */}
       {isFasesModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '650px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
@@ -1054,6 +1204,20 @@ export default function PanelUsuarios() {
             <p style={{ margin: '0 0 20px 0', fontSize: '14px', color: '#6c757d' }}>Frente: {proyectoActivo?.cede}</p>
             
             <form onSubmit={handleGuardarFasesIndividual}>
+
+              <div style={{ marginBottom: '15px', padding: '10px 15px', backgroundColor: '#e7f3ff', borderRadius: '4px', border: '1px solid #b6d4fe' }}>
+                <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#084298', display: 'block', marginBottom: '5px' }}>
+                  📅 Fecha real de este avance (Por defecto hoy):
+                </label>
+                <input 
+                  type="date" 
+                  value={fechaRegistroModal} 
+                  onChange={(e) => setFechaRegistroModal(e.target.value)} 
+                  style={{ padding: '8px', borderRadius: '4px', border: '1px solid #ccc', outline: 'none', width: '100%', boxSizing: 'border-box' }} 
+                  required 
+                />
+              </div>
+
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '25px', padding: '15px', backgroundColor: '#e9ecef', borderRadius: '4px' }}>
                 <input type="text" placeholder="Agregar nueva fase a este frente..." value={nuevaFaseNombre} onChange={(e) => setNuevaFaseNombre(e.target.value)} style={{ flex: 1, minWidth: '150px', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
                 <button type="button" onClick={agregarNuevaFaseLista} style={{ padding: '10px 15px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Anadir a la lista</button>
@@ -1103,7 +1267,6 @@ export default function PanelUsuarios() {
         </div>
       )}
 
-      {/* MODAL HISTORIAL CON CALENDARIO */}
       {isHistorialModalOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
           <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', width: '95%', maxWidth: '850px', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 4px 15px rgba(0,0,0,0.2)' }}>
@@ -1115,7 +1278,6 @@ export default function PanelUsuarios() {
                   {proyectoActivo?.folio ? `[${proyectoActivo.folio}] ` : ''}{proyectoActivo?.cede}
                 </p>
                 
-                {/* CALENDARIO DE FILTRADO DE FECHA */}
                 <div style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '15px' }}>
                   <label style={{ fontSize: '13px', fontWeight: 'bold', color: '#003366' }}>Consultar día:</label>
                   <input 
@@ -1129,7 +1291,7 @@ export default function PanelUsuarios() {
                       onClick={() => setFechaFiltroHistorial('')} 
                       style={{ padding: '6px 12px', backgroundColor: '#e9ecef', color: '#495057', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
                     >
-                      Mostrar Todos los Días
+                      Mostrar Todos
                     </button>
                   )}
                 </div>
@@ -1141,7 +1303,7 @@ export default function PanelUsuarios() {
                   disabled={historialDatos.length === 0}
                   style={{ padding: '6px 12px', backgroundColor: '#ffc107', color: '#212529', border: 'none', borderRadius: '4px', cursor: historialDatos.length === 0 ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold', opacity: historialDatos.length === 0 ? 0.5 : 1 }}
                 >
-                  Borrar Historial
+                  Borrar Todo el Historial
                 </button>
                 <button 
                   onClick={() => {
@@ -1184,6 +1346,7 @@ export default function PanelUsuarios() {
                       <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Est.</th>
                       <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Real</th>
                       <th style={{ padding: '8px', textAlign: 'left' }}>Observaciones / Justificaciones</th>
+                      <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>Acción</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1199,6 +1362,14 @@ export default function PanelUsuarios() {
                           <td style={{ padding: '8px', textAlign: 'center', fontWeight: 'bold', color: hayAtraso ? '#dc3545' : '#28a745' }}>{item.porcentaje_real}%</td>
                           <td style={{ padding: '8px', color: hayAtraso ? '#dc3545' : '#495057', fontSize: '11px' }}>
                             {item.comentario || <span style={{ color: '#adb5bd', fontStyle: 'italic' }}>Sin atrasos reportados</span>}
+                          </td>
+                          <td style={{ padding: '8px', textAlign: 'center' }}>
+                            <button 
+                              onClick={() => handleBorrarRegistroHistorial(item)} 
+                              style={{ padding: '4px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}
+                            >
+                              🗑️ Borrar
+                            </button>
                           </td>
                         </tr>
                       );
