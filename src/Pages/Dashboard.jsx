@@ -14,7 +14,6 @@ const ESTADOS_MEXICO = [
   'Sinaloa', 'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán', 'Zacatecas'
 ]
 
-// AGRUPACIÓN EXACTA BASADA EN LA TABLA DEL CLIENTE
 const REGIONES_MEXICO = {
   'Noroeste': ['Baja California', 'Baja California Sur', 'Chihuahua', 'Durango', 'Sinaloa', 'Sonora'],
   'Noreste': ['Coahuila', 'Nuevo León', 'Tamaulipas'],
@@ -89,6 +88,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   const [estadoSeleccionado, setEstadoSeleccionado] = useState('Todos') 
   
   const [rolActual, setRolActual] = useState(null) 
+  const [perfilUsuario, setPerfilUsuario] = useState(null)
   const [vistas, setVistas] = useState({ ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true })
   
   const [macroSeleccionado, setMacroSeleccionado] = useState(null)
@@ -136,10 +136,11 @@ export default function Dashboard({ modoEmbebido = false }) {
   const fetchData = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      const { data: perfil } = await supabase.from('perfiles').select('vistas_dashboard, rol').eq('id', user.id).single()
+      const { data: perfil } = await supabase.from('perfiles').select('vistas_dashboard, rol, proyectos_asignados').eq('id', user.id).single()
       
       if (perfil) {
         setRolActual(perfil.rol) 
+        setPerfilUsuario(perfil)
         if (perfil.vistas_dashboard) setVistas(perfil.vistas_dashboard)
       }
 
@@ -165,6 +166,25 @@ export default function Dashboard({ modoEmbebido = false }) {
   const handleLogout = async () => {
     await supabase.auth.signOut()
     navigate('/')
+  }
+
+  let proyectosFiltradosRaw = proyectos || [];
+  
+  if (rolActual === 'cliente') {
+    const proyectosAutorizados = perfilUsuario?.proyectos_asignados || [];
+    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => proyectosAutorizados.includes(p.titulo));
+  } else {
+    if (empresaSeleccionada !== 'Todas') {
+      proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
+    }
+  }
+
+  if (regionSeleccionada !== 'Todas') {
+    const estadosRegion = REGIONES_MEXICO[regionSeleccionada] || [];
+    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => estadosRegion.includes(p.ciudad))
+  }
+  if (estadoSeleccionado !== 'Todos') {
+    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.ciudad === estadoSeleccionado)
   }
 
   const generarDatosReporte = async () => {
@@ -302,18 +322,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     }
   };
 
-  let proyectosFiltradosRaw = proyectos || [];
-  if (rolActual !== 'cliente' && empresaSeleccionada !== 'Todas') {
-    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
-  }
-  if (regionSeleccionada !== 'Todas') {
-    const estadosRegion = REGIONES_MEXICO[regionSeleccionada] || [];
-    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => estadosRegion.includes(p.ciudad))
-  }
-  if (estadoSeleccionado !== 'Todos') {
-    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.ciudad === estadoSeleccionado)
-  }
-
   const proyectosFiltrados = proyectosFiltradosRaw.map(p => {
     const fs = fases.filter(f => f.proyecto_id === p.id);
     const tr = fs.reduce((sum, f) => sum + Number(f.porcentaje_real||0), 0);
@@ -436,10 +444,12 @@ export default function Dashboard({ modoEmbebido = false }) {
     ? COORDENADAS_ESTADOS[estadoSeleccionado]
     : { center: [-102, 23.8], scale: 1850 };
 
+  // DETERMINAMOS SI ESTAMOS EN LA VISTA GLOBAL DE PROYECTOS PARA MOSTRAR LA COLUMNA DE REPORTES
+  const isVistaGeneral = !macroSeleccionado && !grupoSeleccionado && estadoSeleccionado === 'Todos';
+
   return (
     <div style={{ padding: modoEmbebido ? '0' : '20px', fontFamily: 'sans-serif', backgroundColor: modoEmbebido ? 'transparent' : '#f4f6f9', minHeight: modoEmbebido ? 'auto' : '100vh' }}>
 
-      {/* CSS PARA IMPRESIÓN */}
       <style>{`
         @media print {
           body * { visibility: hidden; }
@@ -527,11 +537,6 @@ export default function Dashboard({ modoEmbebido = false }) {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {macroSeleccionado.url_reportes && (
-                  <a href={macroSeleccionado.url_reportes.startsWith('http') ? macroSeleccionado.url_reportes : `https://${macroSeleccionado.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ padding: '8px 14px', backgroundColor: '#0dcaf0', color: '#000', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>
-                    📁 Ver Reporte General
-                  </a>
-                )}
                 <button 
                   onClick={() => { setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }}
                   style={{ padding: '8px 14px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
@@ -867,6 +872,10 @@ export default function Dashboard({ modoEmbebido = false }) {
                           {estadoSeleccionado !== 'Todos' || grupoSeleccionado ? 'Estado (Ubicacion)' : 'Alcance Geografico'}
                         </th>
                         <th style={{ padding: '12px' }}>Avance Actual</th>
+                        {/* CONDICIONAL: Solo mostrar esta cabecera si estamos en la vista de Proyecto General (Macro) */}
+                        {isVistaGeneral && (
+                           <th style={{ padding: '12px', textAlign: 'center' }}>Reportes Documentales</th>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -941,6 +950,17 @@ export default function Dashboard({ modoEmbebido = false }) {
                                 {fila.avancePromedio}%
                               </span>
                             </td>
+                            
+                            {/* CONDICIONAL: Solo mostrar este campo si estamos en la vista de Proyecto General (Macro) */}
+                            {isVistaGeneral && (
+                              <td style={{ padding: '12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                                {fila.url_reportes ? (
+                                  <a href={fila.url_reportes.startsWith('http') ? fila.url_reportes : `https://${fila.url_reportes}`} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '6px 12px', backgroundColor: '#003366', color: 'white', textDecoration: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>Ver Archivos</a>
+                                ) : (
+                                  <span style={{ color: '#adb5bd', fontSize: '12px', fontStyle: 'italic' }}>Sin enlace</span>
+                                )}
+                              </td>
+                            )}
                           </tr>
                         )
                       })}

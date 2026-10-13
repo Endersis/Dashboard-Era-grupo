@@ -14,7 +14,7 @@ export default function PanelAdmin() {
 
   const [usuarios, setUsuarios] = useState([])
   const [empresasCatalogo, setEmpresasCatalogo] = useState([])
-  const [proyectos, setProyectos] = useState([]) // Solo lo conservamos para validaciones de borrado
+  const [proyectos, setProyectos] = useState([]) 
 
   const [isEmpresaModalOpen, setIsEmpresaModalOpen] = useState(false)
   const [nuevaEmpresaNombre, setNuevaEmpresaNombre] = useState('')
@@ -56,8 +56,7 @@ export default function PanelAdmin() {
       const { data: empData } = await supabase.from('empresas').select('*').order('nombre')
       setEmpresasCatalogo(empData || [])
 
-      // Solo leemos los proyectos para saber si una empresa se puede borrar o no
-      const { data: projData } = await supabase.from('proyectos').select('empresa')
+      const { data: projData } = await supabase.from('proyectos').select('*')
       setProyectos(projData || [])
 
     } catch (error) {
@@ -204,30 +203,53 @@ export default function PanelAdmin() {
   const abrirModalUsuario = (user) => {
     setUsuarioEditando({ 
       ...user, 
-      vistas_dashboard: user.vistas_dashboard || { ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true }
+      vistas_dashboard: user.vistas_dashboard || { ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true },
+      // BLINDAJE: Garantizamos que siempre sea un array real, incluso si Supabase mandó basura o null
+      proyectos_asignados: Array.isArray(user.proyectos_asignados) ? user.proyectos_asignados : []
     })
     setIsUserModalOpen(true)
   }
 
-  const handleUserChange = (e) => setUsuarioEditando({ ...usuarioEditando, [e.target.name]: e.target.value })
+  const handleUserChange = (e) => {
+    if (e.target.name === 'empresa') {
+      setUsuarioEditando({ ...usuarioEditando, [e.target.name]: e.target.value, proyectos_asignados: [] })
+    } else {
+      setUsuarioEditando({ ...usuarioEditando, [e.target.name]: e.target.value })
+    }
+  }
   
   const handleCheckboxChange = (e) => setUsuarioEditando({
     ...usuarioEditando, vistas_dashboard: { ...usuarioEditando.vistas_dashboard, [e.target.name]: e.target.checked }
   })
 
+  const handleProyectoToggle = (tituloMacro) => {
+    // BLINDAJE
+    const asignados = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
+    if (asignados.includes(tituloMacro)) {
+      setUsuarioEditando({ ...usuarioEditando, proyectos_asignados: asignados.filter(t => t !== tituloMacro) });
+    } else {
+      setUsuarioEditando({ ...usuarioEditando, proyectos_asignados: [...asignados, tituloMacro] });
+    }
+  }
+
   const handleGuardarUsuario = async (e) => {
     e.preventDefault()
     try {
+      // BLINDAJE antes de enviarlo a Supabase
+      const payloadProyectos = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
+      
       const { error } = await supabase.from('perfiles').update({
         rol: usuarioEditando.rol,
         empresa: usuarioEditando.rol === 'cliente' ? usuarioEditando.empresa : null,
+        proyectos_asignados: usuarioEditando.rol === 'cliente' ? payloadProyectos : [],
         vistas_dashboard: usuarioEditando.vistas_dashboard
       }).eq('id', usuarioEditando.id)
+      
       if (error) throw error
       setIsUserModalOpen(false)
       fetchData()
       alert('Perfil de usuario actualizado exitosamente.')
-    } catch (error) { alert('Error al actualizar el usuario.') }
+    } catch (error) { alert('Error al actualizar el usuario: ' + error.message) }
   }
 
   const handleCrearNuevoUsuario = async (e) => {
@@ -299,7 +321,7 @@ export default function PanelAdmin() {
       ) : (
         <>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '15px', marginBottom: '15px' }}>
-            <h3 style={{ margin: 0, color: '#333' }}>1. Gestión de Accesos y Cuentas</h3>
+            <h3 style={{ margin: 0, color: '#333' }}>Gestión de Accesos y Cuentas</h3>
             <button onClick={() => setIsCrearUserModalOpen(true)} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>+ Crear Nuevo Usuario</button>
           </div>
 
@@ -368,7 +390,14 @@ export default function PanelAdmin() {
                       <div style={{ marginBottom: '15px', display: 'grid', gap: '8px' }}>
                         {clientesDeEstaEmpresa.map(c => (
                           <div key={c.id} style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
-                            <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.email}</span>
+                            <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                               {c.email}
+                               <br/>
+                               {/* BLINDAJE EN LA RENDERIZACIÓN */}
+                               <span style={{ fontSize: '11px', color: '#666', fontWeight: 'normal' }}>
+                                 Acceso: {Array.isArray(c.proyectos_asignados) && c.proyectos_asignados.length > 0 ? c.proyectos_asignados.join(', ') : 'Ningún proyecto'}
+                               </span>
+                            </span>
                             <div style={{ display: 'flex', gap: '10px' }}>
                               <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#007bff', fontStyle: 'italic' }}>Configurar</button>
                               <button onClick={() => handleEliminarUsuario(c.id)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#dc3545' }}>Borrar</button>
@@ -514,6 +543,35 @@ export default function PanelAdmin() {
                   </select>
                 </div>
               )}
+
+              {usuarioEditando.rol === 'cliente' && usuarioEditando.empresa && (
+                <div style={{ padding: '15px', backgroundColor: '#e7f3ff', border: '1px solid #b6d4fe', borderRadius: '4px' }}>
+                  <label style={{ fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '10px', color: '#084298' }}>Proyectos Permitidos (Túnel de Acceso)</label>
+                  <p style={{ fontSize: '11px', color: '#666', marginBottom: '15px', marginTop: '-5px' }}>Selecciona los proyectos que este usuario podrá visualizar. Si no seleccionas ninguno, el usuario verá el dashboard vacío.</p>
+                  
+                  {Array.from(new Set(proyectos.filter(p => p.empresa === usuarioEditando.empresa).map(p => p.titulo))).map(tituloMacro => {
+                    // BLINDAJE AQUÍ TAMBIÉN
+                    const asignadosSeguros = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
+                    
+                    return (
+                     <label key={tituloMacro} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px', cursor: 'pointer' }}>
+                       <input 
+                         type="checkbox" 
+                         checked={asignadosSeguros.includes(tituloMacro)} 
+                         onChange={() => handleProyectoToggle(tituloMacro)} 
+                         style={{ transform: 'scale(1.2)' }}
+                       /> 
+                       {tituloMacro}
+                     </label>
+                    )
+                  })}
+                  
+                  {Array.from(new Set(proyectos.filter(p => p.empresa === usuarioEditando.empresa).map(p => p.titulo))).length === 0 && (
+                      <span style={{fontSize: '12px', color: '#dc3545', fontStyle: 'italic'}}>No hay proyectos registrados para esta empresa aún.</span>
+                  )}
+                </div>
+              )}
+
               {usuarioEditando.rol === 'cliente' && (
                 <div style={{ padding: '15px', backgroundColor: '#f8f9fa', border: '1px solid #dee2e6', borderRadius: '4px' }}>
                   <label style={{ fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '10px' }}>Ocultar/Mostrar Graficas</label>
@@ -523,7 +581,8 @@ export default function PanelAdmin() {
                   <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}><input type="checkbox" name="ver_comentarios" checked={usuarioEditando.vistas_dashboard.ver_comentarios} onChange={handleCheckboxChange} /> Panel de Comentarios</label>
                 </div>
               )}
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
                 <button type="button" onClick={() => setIsUserModalOpen(false)} style={{ padding: '10px 15px', backgroundColor: '#e2e3e5', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Cambios</button>
               </div>
