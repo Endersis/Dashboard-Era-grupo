@@ -75,6 +75,20 @@ const obtenerColorAvance = (avance) => {
   return '#ffc107'; 
 }
 
+const parsearProyectos = (dato) => {
+  if (!dato) return [];
+  if (Array.isArray(dato)) return dato;
+  if (typeof dato === 'string') {
+    try {
+      const parsed = JSON.parse(dato);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (e) {
+      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"|"$/g, '').trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
+
 export default function Dashboard({ modoEmbebido = false }) {
   const [proyectos, setProyectos] = useState([])
   const [fases, setFases] = useState([])
@@ -136,7 +150,7 @@ export default function Dashboard({ modoEmbebido = false }) {
   const fetchData = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser()
-      const { data: perfil } = await supabase.from('perfiles').select('vistas_dashboard, rol, proyectos_asignados').eq('id', user.id).single()
+      const { data: perfil } = await supabase.from('perfiles').select('vistas_dashboard, rol, empresa, proyectos_asignados').eq('id', user.id).single()
       
       if (perfil) {
         setRolActual(perfil.rol) 
@@ -152,8 +166,8 @@ export default function Dashboard({ modoEmbebido = false }) {
       setProyectos(projData || [])
       setFases(faseData || [])
 
-      if (perfil?.rol === 'cliente' && projData && projData.length > 0 && projData[0].empresa) {
-        const empEncontrada = empData?.find(e => e.nombre === projData[0].empresa)
+      if (perfil?.rol === 'cliente' && perfil.empresa) {
+        const empEncontrada = empData?.find(e => e.nombre === perfil.empresa)
         if (empEncontrada && empEncontrada.logo_url) setLogoCliente(empEncontrada.logo_url)
       }
     } catch (error) {
@@ -171,8 +185,11 @@ export default function Dashboard({ modoEmbebido = false }) {
   let proyectosFiltradosRaw = proyectos || [];
   
   if (rolActual === 'cliente') {
-    const proyectosAutorizados = perfilUsuario?.proyectos_asignados || [];
-    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => proyectosAutorizados.includes(p.titulo));
+    const proyectosAutorizados = parsearProyectos(perfilUsuario?.proyectos_asignados);
+    proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => 
+      proyectosAutorizados.includes(p.titulo) && 
+      (!perfilUsuario?.empresa || p.empresa === perfilUsuario.empresa)
+    );
   } else {
     if (empresaSeleccionada !== 'Todas') {
       proyectosFiltradosRaw = proyectosFiltradosRaw.filter(p => p.empresa === empresaSeleccionada)
@@ -444,7 +461,6 @@ export default function Dashboard({ modoEmbebido = false }) {
     ? COORDENADAS_ESTADOS[estadoSeleccionado]
     : { center: [-102, 23.8], scale: 1850 };
 
-  // DETERMINAMOS SI ESTAMOS EN LA VISTA GLOBAL DE PROYECTOS PARA MOSTRAR LA COLUMNA DE REPORTES
   const isVistaGeneral = !macroSeleccionado && !grupoSeleccionado && estadoSeleccionado === 'Todos';
 
   return (
@@ -872,7 +888,6 @@ export default function Dashboard({ modoEmbebido = false }) {
                           {estadoSeleccionado !== 'Todos' || grupoSeleccionado ? 'Estado (Ubicacion)' : 'Alcance Geografico'}
                         </th>
                         <th style={{ padding: '12px' }}>Avance Actual</th>
-                        {/* CONDICIONAL: Solo mostrar esta cabecera si estamos en la vista de Proyecto General (Macro) */}
                         {isVistaGeneral && (
                            <th style={{ padding: '12px', textAlign: 'center' }}>Reportes Documentales</th>
                         )}
@@ -951,7 +966,6 @@ export default function Dashboard({ modoEmbebido = false }) {
                               </span>
                             </td>
                             
-                            {/* CONDICIONAL: Solo mostrar este campo si estamos en la vista de Proyecto General (Macro) */}
                             {isVistaGeneral && (
                               <td style={{ padding: '12px', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                                 {fila.url_reportes ? (

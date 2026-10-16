@@ -5,6 +5,21 @@ import { useNavigate } from 'react-router-dom'
 // IMPORTAMOS EL DASHBOARD MODULAR
 import Dashboard from './Dashboard'
 
+// FUNCIÓN UNIVERSAL PARA LEER PROYECTOS ASIGNADOS DESDE COLUMNA TEXT O JSON
+const parsearProyectos = (dato) => {
+  if (!dato) return [];
+  if (Array.isArray(dato)) return dato;
+  if (typeof dato === 'string') {
+    try {
+      const parsed = JSON.parse(dato);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (e) {
+      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"|"$/g, '').trim()).filter(Boolean);
+    }
+  }
+  return [];
+}
+
 export default function PanelAdmin() {
   const [vistaActiva, setVistaActiva] = useState('gestion')
 
@@ -51,7 +66,11 @@ export default function PanelAdmin() {
       setAdminActual(user)
 
       const { data: perfilesData } = await supabase.from('perfiles').select('*').order('email')
-      setUsuarios(perfilesData || [])
+      const usuariosNormalizados = (perfilesData || []).map(u => ({
+        ...u,
+        proyectos_asignados: parsearProyectos(u.proyectos_asignados)
+      }))
+      setUsuarios(usuariosNormalizados)
 
       const { data: empData } = await supabase.from('empresas').select('*').order('nombre')
       setEmpresasCatalogo(empData || [])
@@ -194,6 +213,9 @@ export default function PanelAdmin() {
         .update({ empresa: empresaDestino, rol: 'cliente' })
         .eq('id', usuarioSeleccionadoId)
       if (error) throw error
+      
+      setUsuarios(prev => prev.map(u => u.id === usuarioSeleccionadoId ? { ...u, empresa: empresaDestino, rol: 'cliente' } : u))
+      
       setIsAsociarModalOpen(false)
       fetchData()
       alert('Cliente asociado exitosamente')
@@ -204,8 +226,7 @@ export default function PanelAdmin() {
     setUsuarioEditando({ 
       ...user, 
       vistas_dashboard: user.vistas_dashboard || { ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true },
-      // BLINDAJE: Garantizamos que siempre sea un array real, incluso si Supabase mandó basura o null
-      proyectos_asignados: Array.isArray(user.proyectos_asignados) ? user.proyectos_asignados : []
+      proyectos_asignados: parsearProyectos(user.proyectos_asignados)
     })
     setIsUserModalOpen(true)
   }
@@ -223,8 +244,7 @@ export default function PanelAdmin() {
   })
 
   const handleProyectoToggle = (tituloMacro) => {
-    // BLINDAJE
-    const asignados = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
+    const asignados = parsearProyectos(usuarioEditando.proyectos_asignados);
     if (asignados.includes(tituloMacro)) {
       setUsuarioEditando({ ...usuarioEditando, proyectos_asignados: asignados.filter(t => t !== tituloMacro) });
     } else {
@@ -235,17 +255,33 @@ export default function PanelAdmin() {
   const handleGuardarUsuario = async (e) => {
     e.preventDefault()
     try {
-      // BLINDAJE antes de enviarlo a Supabase
-      const payloadProyectos = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
-      
-      const { error } = await supabase.from('perfiles').update({
+      const listaLimpia = usuarioEditando.rol === 'cliente' ? parsearProyectos(usuarioEditando.proyectos_asignados) : [];
+      const payloadEmpresa = usuarioEditando.rol === 'cliente' ? usuarioEditando.empresa : null;
+
+      // Convertimos la lista a texto JSON para tu columna tipo 'text' en Supabase
+      const textoParaSupabase = JSON.stringify(listaLimpia);
+
+      const { data, error } = await supabase.from('perfiles').update({
         rol: usuarioEditando.rol,
-        empresa: usuarioEditando.rol === 'cliente' ? usuarioEditando.empresa : null,
-        proyectos_asignados: usuarioEditando.rol === 'cliente' ? payloadProyectos : [],
+        empresa: payloadEmpresa,
+        proyectos_asignados: textoParaSupabase,
         vistas_dashboard: usuarioEditando.vistas_dashboard
-      }).eq('id', usuarioEditando.id)
+      }).eq('id', usuarioEditando.id).select()
       
       if (error) throw error
+
+      if (!data || data.length === 0) {
+        alert('Advertencia de Seguridad: Supabase bloqueó la actualización. Revisa las políticas RLS de tu tabla "perfiles".');
+        return;
+      }
+
+      // Actualización instantánea en la memoria visual de React
+      setUsuarios(prev => prev.map(u => 
+        u.id === usuarioEditando.id 
+          ? { ...u, rol: usuarioEditando.rol, empresa: payloadEmpresa, proyectos_asignados: listaLimpia, vistas_dashboard: usuarioEditando.vistas_dashboard }
+          : u
+      ))
+
       setIsUserModalOpen(false)
       fetchData()
       alert('Perfil de usuario actualizado exitosamente.')
@@ -388,22 +424,26 @@ export default function PanelAdmin() {
                       <p style={{ fontSize: '12px', color: '#6c757d', fontStyle: 'italic' }}>No hay correos asociados a esta empresa.</p>
                     ) : (
                       <div style={{ marginBottom: '15px', display: 'grid', gap: '8px' }}>
-                        {clientesDeEstaEmpresa.map(c => (
-                          <div key={c.id} style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
-                            <span style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                               {c.email}
-                               <br/>
-                               {/* BLINDAJE EN LA RENDERIZACIÓN */}
-                               <span style={{ fontSize: '11px', color: '#666', fontWeight: 'normal' }}>
-                                 Acceso: {Array.isArray(c.proyectos_asignados) && c.proyectos_asignados.length > 0 ? c.proyectos_asignados.join(', ') : 'Ningún proyecto'}
-                               </span>
-                            </span>
-                            <div style={{ display: 'flex', gap: '10px' }}>
-                              <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#007bff', fontStyle: 'italic' }}>Configurar</button>
-                              <button onClick={() => handleEliminarUsuario(c.id)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#dc3545' }}>Borrar</button>
+                        {clientesDeEstaEmpresa.map(c => {
+                          const listaProyectos = parsearProyectos(c.proyectos_asignados);
+                          
+                          return (
+                            <div key={c.id} style={{ display: 'flex', gap: '10px', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'white', padding: '8px', borderRadius: '4px', border: '1px solid #eee', fontSize: '13px' }}>
+                              <div style={{ overflow: 'hidden' }}>
+                                <span style={{ fontWeight: 'bold', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#333' }}>
+                                   {c.email}
+                                </span>
+                                <span style={{ fontSize: '11px', color: listaProyectos.length > 0 ? '#28a745' : '#dc3545', fontWeight: 'bold', display: 'block', marginTop: '2px' }}>
+                                   Acceso: {listaProyectos.length > 0 ? listaProyectos.join(', ') : 'Sin proyectos asignados'}
+                                </span>
+                              </div>
+                              <div style={{ display: 'flex', gap: '10px', flexShrink: 0 }}>
+                                <button onClick={() => abrirModalUsuario(c)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#007bff', fontWeight: 'bold' }}>Configurar</button>
+                                <button onClick={() => handleEliminarUsuario(c.id)} style={{ border: 'none', background: 'none', cursor: 'pointer', fontSize: '12px', color: '#dc3545' }}>Borrar</button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          )
+                        })}
                       </div>
                     )}
                     <button onClick={() => abrirModalAsociar(emp.nombre)} style={{ width: '100%', padding: '8px', backgroundColor: '#0083C8', color: 'white', border: 'none', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}>+ Asociar correo a empresa</button>
@@ -550,8 +590,7 @@ export default function PanelAdmin() {
                   <p style={{ fontSize: '11px', color: '#666', marginBottom: '15px', marginTop: '-5px' }}>Selecciona los proyectos que este usuario podrá visualizar. Si no seleccionas ninguno, el usuario verá el dashboard vacío.</p>
                   
                   {Array.from(new Set(proyectos.filter(p => p.empresa === usuarioEditando.empresa).map(p => p.titulo))).map(tituloMacro => {
-                    // BLINDAJE AQUÍ TAMBIÉN
-                    const asignadosSeguros = Array.isArray(usuarioEditando.proyectos_asignados) ? usuarioEditando.proyectos_asignados : [];
+                    const asignadosSeguros = parsearProyectos(usuarioEditando.proyectos_asignados);
                     
                     return (
                      <label key={tituloMacro} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px', cursor: 'pointer' }}>
