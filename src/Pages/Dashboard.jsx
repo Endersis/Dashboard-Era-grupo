@@ -86,7 +86,7 @@ const parsearProyectos = (dato) => {
       const parsed = JSON.parse(dato);
       if (Array.isArray(parsed)) return parsed;
     } catch (e) {
-      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"|"$/g, '').trim()).filter(Boolean);
+      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"\vert{}"$/g, '').trim()).filter(Boolean);
     }
   }
   return [];
@@ -377,7 +377,7 @@ export default function Dashboard({ modoEmbebido = false }) {
     ver_barras: true, 
     ver_tabla: true, 
     ver_comentarios: true,
-    ver_reportes: true // <- REPORTE RESTAURADO
+    ver_reportes: true 
   })
   
   const [macroSeleccionado, setMacroSeleccionado] = useState(null)
@@ -553,9 +553,19 @@ export default function Dashboard({ modoEmbebido = false }) {
         return { nombre: regName, avancePromedio: avg, totalFrentes: proysEnRegion.length };
       }).filter(r => r.totalFrentes > 0); 
 
+      // === ALGORITMO MEJORADO PARA EXTRAER GRUPOS SIN "REGIONES" ===
       const gruposMapRep = proyectosParaReporte.reduce((acc, p) => {
         const matches = [...(p.cede || '').matchAll(/\(([^)]+)\)/g)];
-        const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
+        let nombreGrupo = 'Frentes Independientes';
+        
+        for (let i = matches.length - 1; i >= 0; i--) {
+            const extraido = matches[i][1].trim();
+            if (!extraido.toLowerCase().includes('región') && !extraido.toLowerCase().includes('region')) {
+                nombreGrupo = extraido;
+                break;
+            }
+        }
+
         if (!acc[nombreGrupo]) acc[nombreGrupo] = { nombre: nombreGrupo, subProyectos: [] };
         acc[nombreGrupo].subProyectos.push(p);
         return acc;
@@ -654,16 +664,33 @@ export default function Dashboard({ modoEmbebido = false }) {
   if (macroSeleccionado) {
     const gruposMap = (macroSeleccionado.subProyectos || []).reduce((acc, sp) => {
       const matches = [...(sp.cede || '').matchAll(/\(([^)]+)\)/g)];
-      const nombreGrupo = matches.length > 0 ? matches[matches.length - 1][1].trim() : 'Frentes Independientes';
-      if (!acc[nombreGrupo]) acc[nombreGrupo] = { id: nombreGrupo, nombre: nombreGrupo, subProyectos: [], avancePromedio: 0, tipo: 'grupo', folio: macroSeleccionado.folio, empresa: macroSeleccionado.empresa, responsable: sp.responsable };
+      let nombreGrupo = 'Frentes Independientes';
+      
+      // === ALGORITMO MEJORADO PARA EXTRAER GRUPOS SIN "REGIONES" ===
+      for (let i = matches.length - 1; i >= 0; i--) {
+          const extraido = matches[i][1].trim();
+          if (!extraido.toLowerCase().includes('región') && !extraido.toLowerCase().includes('region')) {
+              nombreGrupo = extraido;
+              break;
+          }
+      }
+      
+      if (!acc[nombreGrupo]) {
+        acc[nombreGrupo] = { 
+            id: nombreGrupo, nombre: nombreGrupo, subProyectos: [], 
+            avancePromedio: 0, tipo: 'grupo', folio: macroSeleccionado.folio, empresa: macroSeleccionado.empresa, responsable: sp.responsable 
+        };
+      }
       acc[nombreGrupo].subProyectos.push(sp);
       return acc;
     }, {});
+
     gruposDelMacro = Object.values(gruposMap).map(g => {
       const total = g.subProyectos?.reduce((sum, p) => sum + p.avancePromedio, 0) || 0;
       g.avancePromedio = g.subProyectos?.length > 0 ? Math.round(total / g.subProyectos.length) : 0;
       return g;
     });
+
     gruposDelMacro.sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {numeric: true}));
   }
 
@@ -772,7 +799,6 @@ export default function Dashboard({ modoEmbebido = false }) {
               </select>
             </div>
             
-            {/* BOTÓN RESTAURADO COMO MÓDULO DE REPORTE */}
             {vistas.ver_reportes && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', flex: 1 }}>
                 <button 
@@ -846,7 +872,7 @@ export default function Dashboard({ modoEmbebido = false }) {
         </>
       )}
 
-      {/* RESTAURADO MODAL DE DESCARGA DE REPORTE DIARIO PDF */}
+      {/* MODAL DE DESCARGA DE REPORTE DIARIO PDF */}
       {modalReporteAbierto && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', zIndex: 2000, padding: '20px', boxSizing: 'border-box', overflowY: 'auto' }}>
            <div style={{ backgroundColor: '#f8f9fa', padding: '25px', borderRadius: '8px', width: '100%', maxWidth: '850px', boxShadow: '0 10px 25px rgba(0,0,0,0.2)', marginTop: '20px' }}>
