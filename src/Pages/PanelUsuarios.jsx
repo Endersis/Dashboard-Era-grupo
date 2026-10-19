@@ -41,9 +41,9 @@ export default function PanelUsuarios() {
   const [empresasExpandidas, setEmpresasExpandidas] = useState({})
   const [proyectosExpandidos, setProyectosExpandidos] = useState({})
 
+  // ESTADOS PARA MODALES DE FRENTES
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [isCreatingFrente, setIsCreatingFrente] = useState(false)
-  
   const [nuevoProyecto, setNuevoProyecto] = useState({
     folio: '', titulo: '', cede: '', responsable: '', estatus: 'Pendiente inicio',
     ciudad: ESTADOS_MEXICO[0], empresa: '', fecha_inicio: '', 
@@ -56,6 +56,10 @@ export default function PanelUsuarios() {
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [proyectoEditando, setProyectoEditando] = useState(null)
+
+  // NUEVO ESTADO PARA EDITAR PROYECTOS GENERALES (MACROS)
+  const [isEditMacroModalOpen, setIsEditMacroModalOpen] = useState(false)
+  const [macroEditando, setMacroEditando] = useState({ old_titulo: '', old_empresa: '', folio: '', titulo: '', empresa: '' })
 
   const [isFasesModalOpen, setIsFasesModalOpen] = useState(false)
   const [proyectoActivo, setProyectoActivo] = useState(null)
@@ -120,7 +124,7 @@ export default function PanelUsuarios() {
     navigate('/')
   }
 
-  // --- LÓGICA DE ROLES ESTRICTA ---
+  // LÓGICA DE ROLES ESTRICTA
   const isReadOnly = rolActual === 'usuario' || rolActual === 'operativo';
   const isPM = rolActual === 'admin' || rolActual === 'project_manager';
 
@@ -394,6 +398,42 @@ export default function PanelUsuarios() {
       fetchUsuarioYProyectos()
     } catch (error) {
       alert('Error al eliminar el proyecto: ' + error.message)
+    }
+  }
+
+  // NUEVO: ABRIR MODAL PARA EDITAR EL MACRO PROYECTO
+  const abrirModalEditarMacro = (macroNombre, empresa, subProyectos) => {
+    const base = subProyectos[0];
+    setMacroEditando({
+      old_titulo: macroNombre,
+      old_empresa: empresa,
+      folio: base.folio || '',
+      titulo: macroNombre,
+      empresa: empresa
+    });
+    setIsEditMacroModalOpen(true);
+  }
+
+  // NUEVO: GUARDAR LOS CAMBIOS DEL MACRO EN TODOS SUS FRENTES
+  const handleActualizarMacroProyecto = async (e) => {
+    e.preventDefault();
+    try {
+      const { error } = await supabase.from('proyectos')
+        .update({
+          folio: macroEditando.folio,
+          titulo: macroEditando.titulo,
+          empresa: macroEditando.empresa
+        })
+        .eq('titulo', macroEditando.old_titulo)
+        .eq('empresa', macroEditando.old_empresa);
+
+      if (error) throw error;
+      
+      setIsEditMacroModalOpen(false);
+      fetchUsuarioYProyectos();
+      alert(`Éxito. Se actualizó la información general en todos los frentes asociados.`);
+    } catch (error) {
+      alert('Hubo un error al actualizar el proyecto general: ' + error.message);
     }
   }
 
@@ -778,7 +818,7 @@ export default function PanelUsuarios() {
           {isPM && (
             <button 
               onClick={() => navigate('/panel-admin')} 
-              style={{ padding: '8px 15px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
+              style={{ padding: '8px 15px', backgroundColor:'#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
             >
               Volver a Panel Project Manager
             </button>
@@ -851,18 +891,21 @@ export default function PanelUsuarios() {
                               
                               <div style={{ backgroundColor: '#e9ecef', color: '#003366', padding: '12px 15px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: (proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? '1px solid #dee2e6' : 'none', flexWrap: 'wrap', gap: '10px' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flexWrap: 'wrap' }}>
-                                  <h4 style={{ margin: 0, fontSize: '15px' }}>[{subProyectos[0].folio}] {macroNombre} <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal', marginLeft: '5px' }}>({subProyectos.length} Frentes)</span></h4>
+                                  <h4 style={{ margin: 0, fontSize: '15px' }}>[{subProyectos[0].folio}] {macroNombre} <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal', marginLeft: '5px' }}>({subProyectos.length} CEDES)</span></h4>
                                 </div>
+                                
+                                {/* AQUI ESTÁ EL MENÚ COMPACTO CON ICONOS */}
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
                                   {!isReadOnly && (
                                     <>
-                                      <button onClick={(e) => { e.stopPropagation(); abrirModalNuevoFrentePrellenado(subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>+ Añadir Frente</button>
-                                      <button onClick={(e) => { e.stopPropagation(); abrirModalFasesMasivo(subProyectos, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Aplicar Fases a Todo el Proyecto</button>
-                                      <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Configurar Enlace</button>
-                                      <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Proyecto General</button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalNuevoFrentePrellenado(subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }} title="Añadir Frente">+ Frente</button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalEditarMacro(macroNombre, empresa, subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#ffc107', color: '#212529', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }} title="Editar Nombre y Folio de todo el Proyecto General">✏️ Editar </button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalFasesMasivo(subProyectos, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }} title="Aplicar Fases a Todo el Proyecto">📋 Fases </button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }} title="Configurar Enlace a Reportes">🔗 Enlace</button>
+                                      <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }} title="Borrar Proyecto General">🗑️ Borrar</button>
                                     </>
                                   )}
-                                  <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '10px' }}>{(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? 'Ocultar frentes' : 'Ver frentes'}</span>
+                                  <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '5px', padding: '6px' }}>{(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? '🔼 Ocultar' : '🔽 Ver CEDES'}</span>
                                 </div>
                               </div>
 
@@ -917,7 +960,7 @@ export default function PanelUsuarios() {
         </>
       )}
 
-      {/* --- MODALES DE OPERACIÓN (TODOS QUEDAN IGUAL PORQUE SOLO SE ABREN SI NO ES READ-ONLY) --- */}
+      {/* --- MODALES DE OPERACIÓN --- */}
 
       {modalLinkInfo.isOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1100 }}>
@@ -937,6 +980,57 @@ export default function PanelUsuarios() {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
                 <button type="button" onClick={() => setModalLinkInfo({...modalLinkInfo, isOpen: false})} style={{ padding: '8px 12px', backgroundColor: '#e2e3e5', color: '#383d41', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
                 <button type="submit" style={{ padding: '8px 12px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Guardar Masivo</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* NUEVO MODAL: EDITAR MACRO PROYECTO */}
+      {isEditMacroModalOpen && (
+        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1100 }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '400px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ marginTop: 0, color: '#003366', fontSize: '18px' }}>Editar Proyecto General</h3>
+            <p style={{ fontSize: '13px', color: '#666', marginBottom: '15px' }}>Los cambios aplicarán en cascada a todos los frentes de <strong>{macroEditando.old_titulo}</strong>.</p>
+            
+            <form onSubmit={handleActualizarMacroProyecto}>
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Folio General</label>
+                <input 
+                  type="text" 
+                  value={macroEditando.folio} 
+                  onChange={(e) => setMacroEditando({...macroEditando, folio: e.target.value})} 
+                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }} 
+                  required 
+                />
+              </div>
+
+              <div style={{ marginBottom: '15px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Título del Proyecto General</label>
+                <input 
+                  type="text" 
+                  value={macroEditando.titulo} 
+                  onChange={(e) => setMacroEditando({...macroEditando, titulo: e.target.value})} 
+                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }} 
+                  required 
+                />
+              </div>
+
+              <div style={{ marginBottom: '20px' }}>
+                <label style={{ fontSize: '12px', fontWeight: 'bold', display: 'block', marginBottom: '5px' }}>Empresa Asignada</label>
+                <select 
+                  value={macroEditando.empresa} 
+                  onChange={(e) => setMacroEditando({...macroEditando, empresa: e.target.value})} 
+                  style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }} 
+                  required
+                >
+                  {empresasLista.map(emp => (<option key={emp.id} value={emp.nombre}>{emp.nombre}</option>))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                <button type="button" onClick={() => setIsEditMacroModalOpen(false)} style={{ padding: '8px 12px', backgroundColor: '#e2e3e5', color: '#383d41', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cancelar</button>
+                <button type="submit" style={{ padding: '8px 12px', backgroundColor: '#ffc107', color: '#212529', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>Actualizar Todos</button>
               </div>
             </form>
           </div>
