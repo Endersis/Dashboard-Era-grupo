@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabaseClient'
 import { useNavigate } from 'react-router-dom'
 
-// IMPORTAMOS EL DASHBOARD MODULAR
 import Dashboard from './Dashboard'
 
 // FUNCIÓN UNIVERSAL PARA LEER PROYECTOS ASIGNADOS DESDE COLUMNA TEXT O JSON
@@ -58,7 +57,6 @@ export default function PanelAdmin() {
       const { data: { user } } = await supabase.auth.getUser()
       const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', user.id).single()
       
-      // Permitimos acceso a los viejos 'admin' y a los nuevos 'project_manager'
       if (perfil?.rol !== 'admin' && perfil?.rol !== 'project_manager') {
         alert('Acceso denegado. Solo Project Managers.')
         navigate('/')
@@ -117,10 +115,7 @@ export default function PanelAdmin() {
     if (!nuevaEmpresaNombre.trim()) return
     try {
       let logoUrl = ''
-
-      if (archivoLogo) {
-        logoUrl = await subirLogoABucket(archivoLogo, nuevaEmpresaNombre.trim())
-      }
+      if (archivoLogo) logoUrl = await subirLogoABucket(archivoLogo, nuevaEmpresaNombre.trim())
 
       const { error } = await supabase.from('empresas').insert([{ 
         nombre: nuevaEmpresaNombre.trim(),
@@ -140,25 +135,13 @@ export default function PanelAdmin() {
   }
 
   const handleEliminarEmpresa = async (idEmpresa, nombreEmpresa) => {
-    const tieneProyectos = proyectos.some(p => p.empresa === nombreEmpresa)
-    if (tieneProyectos) {
-      alert(`Operación denegada. No se puede eliminar la empresa porque tiene proyectos asignados.`)
-      return
-    }
-
-    const tieneUsuarios = usuarios.some(u => u.empresa === nombreEmpresa)
-    if (tieneUsuarios) {
-      alert(`Operación denegada. No se puede eliminar la empresa porque hay usuarios vinculados.`)
-      return
-    }
-
-    const confirmar = window.confirm(`Estás a punto de eliminar la empresa. ¿Deseas continuar?`)
-    if (!confirmar) return
+    if (proyectos.some(p => p.empresa === nombreEmpresa)) return alert(`Operación denegada. No se puede eliminar la empresa porque tiene proyectos asignados.`)
+    if (usuarios.some(u => u.empresa === nombreEmpresa)) return alert(`Operación denegada. No se puede eliminar la empresa porque hay usuarios vinculados.`)
+    if (!window.confirm(`Estás a punto de eliminar la empresa. ¿Deseas continuar?`)) return
 
     try {
       const { error } = await supabase.from('empresas').delete().eq('id', idEmpresa)
       if (error) throw error
-
       fetchData()
       alert('Empresa eliminada con éxito del catálogo.')
     } catch (error) {
@@ -174,20 +157,12 @@ export default function PanelAdmin() {
 
   const handleActualizarLogo = async (e) => {
     e.preventDefault()
-    if (!nuevoArchivoLogo) {
-      alert("Por favor selecciona un archivo de imagen.")
-      return
-    }
-    
+    if (!nuevoArchivoLogo) return alert("Por favor selecciona un archivo de imagen.")
     try {
       const logoUrl = await subirLogoABucket(nuevoArchivoLogo, empresaEditandoLogo.nombre)
       if (!logoUrl) throw new Error("No se pudo obtener la URL de la imagen.")
 
-      const { error } = await supabase
-        .from('empresas')
-        .update({ logo_url: logoUrl })
-        .eq('id', empresaEditandoLogo.id)
-
+      const { error } = await supabase.from('empresas').update({ logo_url: logoUrl }).eq('id', empresaEditandoLogo.id)
       if (error) throw error
 
       setIsEditLogoModalOpen(false)
@@ -210,13 +185,9 @@ export default function PanelAdmin() {
     e.preventDefault()
     if (!usuarioSeleccionadoId) return
     try {
-      const { error } = await supabase.from('perfiles')
-        .update({ empresa: empresaDestino, rol: 'cliente' })
-        .eq('id', usuarioSeleccionadoId)
+      const { error } = await supabase.from('perfiles').update({ empresa: empresaDestino, rol: 'cliente' }).eq('id', usuarioSeleccionadoId)
       if (error) throw error
-      
       setUsuarios(prev => prev.map(u => u.id === usuarioSeleccionadoId ? { ...u, empresa: empresaDestino, rol: 'cliente' } : u))
-      
       setIsAsociarModalOpen(false)
       fetchData()
       alert('Cliente asociado exitosamente')
@@ -226,7 +197,11 @@ export default function PanelAdmin() {
   const abrirModalUsuario = (user) => {
     setUsuarioEditando({ 
       ...user, 
-      vistas_dashboard: user.vistas_dashboard || { ver_dona: true, ver_barras: true, ver_tabla: true, ver_comentarios: true },
+      // Agregamos los valores por defecto asegurando que los nuevos módulos existan
+      vistas_dashboard: user.vistas_dashboard || { 
+        ver_mapa: true, ver_tarjetas: true, ver_dona: true, 
+        ver_barras: true, ver_tabla: true, ver_comentarios: true, ver_reportes: true 
+      },
       proyectos_asignados: parsearProyectos(user.proyectos_asignados)
     })
     setIsUserModalOpen(true)
@@ -258,7 +233,6 @@ export default function PanelAdmin() {
     try {
       const listaLimpia = usuarioEditando.rol === 'cliente' ? parsearProyectos(usuarioEditando.proyectos_asignados) : [];
       const payloadEmpresa = usuarioEditando.rol === 'cliente' ? usuarioEditando.empresa : null;
-
       const textoParaSupabase = JSON.stringify(listaLimpia);
 
       const { data, error } = await supabase.from('perfiles').update({
@@ -269,11 +243,7 @@ export default function PanelAdmin() {
       }).eq('id', usuarioEditando.id).select()
       
       if (error) throw error
-
-      if (!data || data.length === 0) {
-        alert('Advertencia de Seguridad: Supabase bloqueó la actualización. Revisa las políticas RLS de tu tabla "perfiles".');
-        return;
-      }
+      if (!data || data.length === 0) return alert('Advertencia de Seguridad: Supabase bloqueó la actualización. Revisa las políticas RLS de tu tabla "perfiles".');
 
       setUsuarios(prev => prev.map(u => 
         u.id === usuarioEditando.id 
@@ -292,7 +262,7 @@ export default function PanelAdmin() {
     try {
       const { error } = await supabase.auth.signUp({ email: nuevoUsuarioCredenciales.email, password: nuevoUsuarioCredenciales.password })
       if (error) throw error
-      alert('Usuario creado. Tu sesión de Project Manager se cerró automáticamente para aplicar los permisos correctamente.')
+      alert('Usuario creado. Tu sesión se cerró automáticamente para aplicar los permisos correctamente.')
       navigate('/')
     } catch (error) { alert('Error al crear usuario: ' + error.message) }
   }
@@ -308,7 +278,6 @@ export default function PanelAdmin() {
     }
   }
 
-  // AGRUPACIÓN POR ROLES (Incluyendo los nombres viejos para retrocompatibilidad)
   const pms = usuarios.filter(u => u.rol === 'admin' || u.rol === 'project_manager')
   const operativos = usuarios.filter(u => u.rol === 'usuario' || u.rol === 'operativo')
   const clientes = usuarios.filter(u => u.rol === 'cliente')
@@ -563,7 +532,7 @@ export default function PanelAdmin() {
 
       {isUserModalOpen && usuarioEditando && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1000, padding: '10px', boxSizing: 'border-box' }}>
-          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '500px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+          <div style={{ backgroundColor: 'white', padding: '25px', borderRadius: '8px', width: '95%', maxWidth: '600px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
             <h3 style={{ marginTop: 0, marginBottom: '20px' }}>Configurar Perfil <br/><span style={{color: '#007bff', fontSize: '18px'}}>{usuarioEditando.email}</span></h3>
             <form onSubmit={handleGuardarUsuario} style={{ display: 'grid', gap: '15px' }}>
               <div>
@@ -574,6 +543,7 @@ export default function PanelAdmin() {
                   <option value="project_manager">Project Manager</option>
                 </select>
               </div>
+              
               {usuarioEditando.rol === 'cliente' && (
                 <div>
                   <label style={{ fontSize: '12px', fontWeight: 'bold', color: '#666' }}>Empresa Asignada</label>
@@ -591,15 +561,9 @@ export default function PanelAdmin() {
                   
                   {Array.from(new Set(proyectos.filter(p => p.empresa === usuarioEditando.empresa).map(p => p.titulo))).map(tituloMacro => {
                     const asignadosSeguros = parsearProyectos(usuarioEditando.proyectos_asignados);
-                    
                     return (
                      <label key={tituloMacro} style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px', cursor: 'pointer' }}>
-                       <input 
-                         type="checkbox" 
-                         checked={asignadosSeguros.includes(tituloMacro)} 
-                         onChange={() => handleProyectoToggle(tituloMacro)} 
-                         style={{ transform: 'scale(1.2)' }}
-                       /> 
+                       <input type="checkbox" checked={asignadosSeguros.includes(tituloMacro)} onChange={() => handleProyectoToggle(tituloMacro)} style={{ transform: 'scale(1.2)' }} /> 
                        {tituloMacro}
                      </label>
                     )
@@ -613,11 +577,17 @@ export default function PanelAdmin() {
 
               {usuarioEditando.rol === 'cliente' && (
                 <div style={{ padding: '15px', backgroundColor: '#f8f9fa', border: '1px solid #dee2e6', borderRadius: '4px' }}>
-                  <label style={{ fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '10px' }}>Ocultar/Mostrar Graficas</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_dona" checked={usuarioEditando.vistas_dashboard.ver_dona} onChange={handleCheckboxChange} /> Dona Promedio</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_barras" checked={usuarioEditando.vistas_dashboard.ver_barras} onChange={handleCheckboxChange} /> Barras Fases</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', fontSize: '14px' }}><input type="checkbox" name="ver_tabla" checked={usuarioEditando.vistas_dashboard.ver_tabla} onChange={handleCheckboxChange} /> Tabla de Proyectos</label>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '14px' }}><input type="checkbox" name="ver_comentarios" checked={usuarioEditando.vistas_dashboard.ver_comentarios} onChange={handleCheckboxChange} /> Panel de Comentarios</label>
+                  <label style={{ fontSize: '14px', fontWeight: 'bold', display: 'block', marginBottom: '10px' }}>Ocultar/Mostrar Módulos del Dashboard</label>
+                  
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_mapa" checked={usuarioEditando.vistas_dashboard.ver_mapa !== false} onChange={handleCheckboxChange} /> Mapa Interactivo</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_tarjetas" checked={usuarioEditando.vistas_dashboard.ver_tarjetas !== false} onChange={handleCheckboxChange} /> Tarjetas de Frentes</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_dona" checked={usuarioEditando.vistas_dashboard.ver_dona !== false} onChange={handleCheckboxChange} /> Dona de Avance Global</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_barras" checked={usuarioEditando.vistas_dashboard.ver_barras !== false} onChange={handleCheckboxChange} /> Gráfica de Barras</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_tabla" checked={usuarioEditando.vistas_dashboard.ver_tabla !== false} onChange={handleCheckboxChange} /> Listado de Control</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_comentarios" checked={usuarioEditando.vistas_dashboard.ver_comentarios !== false} onChange={handleCheckboxChange} /> Panel Comentarios</label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}><input type="checkbox" name="ver_reportes" checked={usuarioEditando.vistas_dashboard.ver_reportes !== false} onChange={handleCheckboxChange} /> Botón Generar PDF</label>
+                  </div>
                 </div>
               )}
 
