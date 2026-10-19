@@ -109,3 +109,39 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+/* =========================================
+   FIX MODO OSCURO (SOLO PARA NÚMEROS Y TEXTOS INVISIBLES)
+   ========================================= */
+@media (prefers-color-scheme: dark) {
+  
+  /* 1. Obligar a los campos de formulario a mantener su contraste original */
+  input, select, textarea {
+    background-color: #ffffff !important;
+    color: #333333 !important;
+    color-scheme: light !important; /* Evita que el navegador los oscurezca por dentro */
+  }
+
+  /* 2. Forzar que los números y etiquetas de las gráficas siempre sean oscuros 
+        para que resalten sobre tus tarjetas blancas */
+  .recharts-text {
+    fill: #333333 !important;
+  }
+
+  /* 3. Arreglar el cuadro de información flotante (Tooltip) al pasar el mouse por la gráfica */
+  .recharts-tooltip-wrapper .recharts-default-tooltip {
+    background-color: #ffffff !important;
+    color: #333333 !important;
+    border: 1px solid #cccccc !important;
+  }
+  
+  .recharts-tooltip-item-name, 
+  .recharts-tooltip-item-value, 
+  .recharts-tooltip-item-separator {
+    color: #333333 !important;
+  }
+
+  /* 4. Asegurarse de que el ícono del calendario no desaparezca */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(0) !important;
+  }
+}

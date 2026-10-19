@@ -14,7 +14,7 @@ const parsearProyectos = (dato) => {
       const parsed = JSON.parse(dato);
       if (Array.isArray(parsed)) return parsed;
     } catch (e) {
-      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"|"$/g, '').trim()).filter(Boolean);
+      return dato.replace(/^\{|\}$/g, '').split(',').map(s => s.replace(/^"\vert{}"$/g, '').trim()).filter(Boolean);
     }
   }
   return [];
@@ -23,7 +23,7 @@ const parsearProyectos = (dato) => {
 export default function PanelAdmin() {
   const [vistaActiva, setVistaActiva] = useState('gestion')
 
-  const [adminActual, setAdminActual] = useState(null)
+  const [pmActual, setPmActual] = useState(null)
   const [loading, setLoading] = useState(true)
   const navigate = useNavigate()
 
@@ -58,12 +58,13 @@ export default function PanelAdmin() {
       const { data: { user } } = await supabase.auth.getUser()
       const { data: perfil } = await supabase.from('perfiles').select('rol').eq('id', user.id).single()
       
-      if (perfil?.rol !== 'admin') {
-        alert('Acceso denegado. Solo administradores.')
+      // Permitimos acceso a los viejos 'admin' y a los nuevos 'project_manager'
+      if (perfil?.rol !== 'admin' && perfil?.rol !== 'project_manager') {
+        alert('Acceso denegado. Solo Project Managers.')
         navigate('/')
         return
       }
-      setAdminActual(user)
+      setPmActual(user)
 
       const { data: perfilesData } = await supabase.from('perfiles').select('*').order('email')
       const usuariosNormalizados = (perfilesData || []).map(u => ({
@@ -79,7 +80,7 @@ export default function PanelAdmin() {
       setProyectos(projData || [])
 
     } catch (error) {
-      console.error('Error cargando datos de Admin:', error.message)
+      console.error('Error cargando datos del Project Manager:', error.message)
     } finally {
       setLoading(false)
     }
@@ -258,7 +259,6 @@ export default function PanelAdmin() {
       const listaLimpia = usuarioEditando.rol === 'cliente' ? parsearProyectos(usuarioEditando.proyectos_asignados) : [];
       const payloadEmpresa = usuarioEditando.rol === 'cliente' ? usuarioEditando.empresa : null;
 
-      // Convertimos la lista a texto JSON para tu columna tipo 'text' en Supabase
       const textoParaSupabase = JSON.stringify(listaLimpia);
 
       const { data, error } = await supabase.from('perfiles').update({
@@ -275,7 +275,6 @@ export default function PanelAdmin() {
         return;
       }
 
-      // Actualización instantánea en la memoria visual de React
       setUsuarios(prev => prev.map(u => 
         u.id === usuarioEditando.id 
           ? { ...u, rol: usuarioEditando.rol, empresa: payloadEmpresa, proyectos_asignados: listaLimpia, vistas_dashboard: usuarioEditando.vistas_dashboard }
@@ -293,7 +292,7 @@ export default function PanelAdmin() {
     try {
       const { error } = await supabase.auth.signUp({ email: nuevoUsuarioCredenciales.email, password: nuevoUsuarioCredenciales.password })
       if (error) throw error
-      alert('Usuario creado. Tu sesión de Admin se cerró automáticamente para aplicar los permisos correctamente.')
+      alert('Usuario creado. Tu sesión de Project Manager se cerró automáticamente para aplicar los permisos correctamente.')
       navigate('/')
     } catch (error) { alert('Error al crear usuario: ' + error.message) }
   }
@@ -309,12 +308,13 @@ export default function PanelAdmin() {
     }
   }
 
-  const admins = usuarios.filter(u => u.rol === 'admin')
-  const operativos = usuarios.filter(u => u.rol === 'usuario')
+  // AGRUPACIÓN POR ROLES (Incluyendo los nombres viejos para retrocompatibilidad)
+  const pms = usuarios.filter(u => u.rol === 'admin' || u.rol === 'project_manager')
+  const operativos = usuarios.filter(u => u.rol === 'usuario' || u.rol === 'operativo')
   const clientes = usuarios.filter(u => u.rol === 'cliente')
   const clientesSinEmpresa = clientes.filter(c => !c.empresa)
 
-  if (loading) return <div style={{ padding: '30px' }}>Cargando Panel de Administración...</div>
+  if (loading) return <div style={{ padding: '30px' }}>Cargando Panel de Project Manager...</div>
 
   return (
     <div style={{ padding: '20px', fontFamily: 'sans-serif', backgroundColor: '#e9ecef', minHeight: '100vh' }}>
@@ -329,7 +329,7 @@ export default function PanelAdmin() {
               onClick={() => setVistaActiva('gestion')} 
               style={{ padding: '6px 12px', backgroundColor: vistaActiva === 'gestion' ? '#17a2b8' : 'transparent', color: 'white', border: vistaActiva === 'gestion' ? 'none' : '1px solid white', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}
             >
-              Panel Administración
+              Panel Project Manager
             </button>
             <button 
               onClick={() => setVistaActiva('dashboard')} 
@@ -347,7 +347,7 @@ export default function PanelAdmin() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
-          <span style={{ fontSize: '14px' }}>Admin: {adminActual?.email}</span>
+          <span style={{ fontSize: '14px' }}>PM: {pmActual?.email}</span>
           <button onClick={handleLogout} style={{ padding: '8px 15px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cerrar Sesión</button>
         </div>
       </div>
@@ -363,10 +363,10 @@ export default function PanelAdmin() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px', marginBottom: '30px' }}>
             <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
-              <h4 style={{ margin: '0 0 15px 0', color: '#0083C8' }}>Administradores</h4>
+              <h4 style={{ margin: '0 0 15px 0', color: '#0083C8' }}>Project Managers</h4>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px', minWidth: '250px' }}>
                 <tbody>
-                  {admins.map(u => (
+                  {pms.map(u => (
                     <tr key={u.id} style={{ borderBottom: '1px solid #eee' }}>
                       <td style={{ padding: '10px' }}>{u.email}</td>
                       <td style={{ padding: '10px', textAlign: 'right' }}>
@@ -379,7 +379,7 @@ export default function PanelAdmin() {
             </div>
 
             <div style={{ backgroundColor: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', overflowX: 'auto' }}>
-              <h4 style={{ margin: '0 0 15px 0', color: '#003366' }}>Equipo Operativo</h4>
+              <h4 style={{ margin: '0 0 15px 0', color: '#003366' }}>Equipo Operativo (Solo lectura)</h4>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '14px', minWidth: '250px' }}>
                 <tbody>
                   {operativos.map(u => (
@@ -526,7 +526,7 @@ export default function PanelAdmin() {
             <form onSubmit={handleAsociarCliente}>
               <select required value={usuarioSeleccionadoId} onChange={(e) => setUsuarioSeleccionadoId(e.target.value)} style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc', boxSizing: 'border-box' }}>
                 <option value="">Selecciona un usuario</option>
-                {usuarios.filter(u => u.rol !== 'admin' && u.rol !== 'usuario').map(u => (
+                {usuarios.filter(u => u.rol !== 'admin' && u.rol !== 'project_manager' && u.rol !== 'usuario' && u.rol !== 'operativo').map(u => (
                   <option key={u.id} value={u.id}>{u.email} {u.empresa ? `(Ya está en ${u.empresa})` : ''}</option>
                 ))}
               </select>
@@ -570,8 +570,8 @@ export default function PanelAdmin() {
                 <label style={{ fontSize: '12px', fontWeight: 'bold', color: '#666' }}>Rol en el Sistema</label>
                 <select name="rol" value={usuarioEditando.rol} onChange={handleUserChange} style={{ width: '100%', padding: '10px', borderRadius: '4px', border: '1px solid #ccc' }}>
                   <option value="cliente">Cliente</option>
-                  <option value="usuario">Usuario Operativo</option>
-                  <option value="admin">Administrador</option>
+                  <option value="operativo">Operativo (Solo Lectura)</option>
+                  <option value="project_manager">Project Manager</option>
                 </select>
               </div>
               {usuarioEditando.rol === 'cliente' && (

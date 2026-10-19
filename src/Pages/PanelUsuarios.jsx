@@ -15,7 +15,6 @@ const ESTADOS_MEXICO = [
 ]
 const TIPOS_FASES = ['Site', 'Cableado', 'Canalizacion', 'CCTV', 'Fibra', 'Control de acceso']
 
-// AUTO-CORRECTOR PARA LIMPIAR ERRORES DEL EXCEL
 const normalizarEstado = (nombreMapa) => {
   if (!nombreMapa) return ESTADOS_MEXICO[0]
   let n = nombreMapa.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
@@ -121,6 +120,10 @@ export default function PanelUsuarios() {
     navigate('/')
   }
 
+  // --- LÓGICA DE ROLES ESTRICTA ---
+  const isReadOnly = rolActual === 'usuario' || rolActual === 'operativo';
+  const isPM = rolActual === 'admin' || rolActual === 'project_manager';
+
   const handleExportarCSV = () => {
     if (proyectos.length === 0) {
       alert('No hay proyectos para exportar.');
@@ -201,7 +204,7 @@ export default function PanelUsuarios() {
             cede: cedeSegura,
             email_cliente: fila.email_cliente ? String(fila.email_cliente).trim() : 'sin_correo@cliente.com',
             responsable: fila.responsable ? String(fila.responsable).trim() : 'Por asignar',
-            ciudad: fila.ciudad ? normalizarEstado(String(fila.ciudad)) : ESTADOS_MEXICO[0], // Auto-corrección al importar
+            ciudad: fila.ciudad ? normalizarEstado(String(fila.ciudad)) : ESTADOS_MEXICO[0], 
             fecha_inicio: formatearFecha(fila.fecha_inicio),
             fecha_corte: formatearFecha(fila.fecha_corte),
             estatus: fila.estatus ? String(fila.estatus).trim() : 'Pendiente inicio',
@@ -344,7 +347,6 @@ export default function PanelUsuarios() {
   }
 
   const abrirModalEditar = (proyecto) => {
-    // Al abrir, forzamos la normalización del estado por si el CSV traía basura
     setProyectoEditando({ 
       ...proyecto,
       ciudad: normalizarEstado(proyecto.ciudad)
@@ -355,7 +357,6 @@ export default function PanelUsuarios() {
   const handleActualizarProyecto = async (e) => {
     e.preventDefault()
     try {
-      // Creamos un payload puro solo con columnas válidas (Evita silencios de error en Supabase)
       const payloadEstricto = {
         folio: proyectoEditando.folio,
         titulo: proyectoEditando.titulo,
@@ -366,7 +367,7 @@ export default function PanelUsuarios() {
         responsable: proyectoEditando.responsable,
         email_cliente: proyectoEditando.email_cliente,
         estatus: proyectoEditando.estatus,
-        empresa: proyectoEditando.empresa // Se conserva la empresa original
+        empresa: proyectoEditando.empresa 
       };
 
       const { error } = await supabase.from('proyectos').update(payloadEstricto).eq('id', proyectoEditando.id)
@@ -774,15 +775,15 @@ export default function PanelUsuarios() {
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>
-          {rolActual === 'admin' && (
+          {isPM && (
             <button 
               onClick={() => navigate('/panel-admin')} 
               style={{ padding: '8px 15px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}
             >
-              Volver a Admin
+              Volver a Panel Project Manager
             </button>
           )}
-          <span style={{ color: '#6c757d', fontSize: '14px', marginLeft: '10px' }}>Hola, {usuarioActual?.email}</span>
+          <span style={{ color: '#6c757d', fontSize: '14px', marginLeft: '10px' }}>Hola, {usuarioActual?.email} {isReadOnly ? '(Solo lectura)' : ''}</span>
           <button onClick={handleLogout} style={{ padding: '8px 15px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Cerrar Sesion</button>
         </div>
       </div>
@@ -812,15 +813,19 @@ export default function PanelUsuarios() {
                       Exportar a CSV
                     </button>
 
-                    <input type="file" accept=".csv" id="csvUpload" style={{ display: 'none' }} onChange={handleImportarCSV} />
-                    
-                    <button onClick={() => document.getElementById('csvUpload').click()} disabled={isImporting} style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: isImporting ? 'wait' : 'pointer', fontWeight: 'bold' }}>
-                      {isImporting ? 'Subiendo...' : 'Importar CSV'}
-                    </button>
+                    {!isReadOnly && (
+                      <>
+                        <input type="file" accept=".csv" id="csvUpload" style={{ display: 'none' }} onChange={handleImportarCSV} />
+                        
+                        <button onClick={() => document.getElementById('csvUpload').click()} disabled={isImporting} style={{ padding: '10px 15px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: isImporting ? 'wait' : 'pointer', fontWeight: 'bold' }}>
+                          {isImporting ? 'Subiendo...' : 'Importar CSV'}
+                        </button>
 
-                    <button onClick={abrirModalNuevoProyectoBlanco} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
-                      + Nuevo Proyecto
-                    </button>
+                        <button onClick={abrirModalNuevoProyectoBlanco} style={{ padding: '10px 15px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 'bold' }}>
+                          + Nuevo Proyecto
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -849,11 +854,14 @@ export default function PanelUsuarios() {
                                   <h4 style={{ margin: 0, fontSize: '15px' }}>[{subProyectos[0].folio}] {macroNombre} <span style={{ fontSize: '12px', color: '#666', fontWeight: 'normal', marginLeft: '5px' }}>({subProyectos.length} Frentes)</span></h4>
                                 </div>
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                  <button onClick={(e) => { e.stopPropagation(); abrirModalNuevoFrentePrellenado(subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>+ Añadir Frente</button>
-                                  <button onClick={(e) => { e.stopPropagation(); abrirModalFasesMasivo(subProyectos, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Aplicar Fases a Todo el Proyecto</button>
-                                  <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Configurar Enlace</button>
-                                  <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Proyecto General</button>
-                                  
+                                  {!isReadOnly && (
+                                    <>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalNuevoFrentePrellenado(subProyectos); }} style={{ padding: '6px 10px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>+ Añadir Frente</button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalFasesMasivo(subProyectos, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Aplicar Fases a Todo el Proyecto</button>
+                                      <button onClick={(e) => { e.stopPropagation(); abrirModalLink(empresa, macroNombre, subProyectos[0]?.url_reportes); }} style={{ padding: '6px 10px', backgroundColor: '#28a745', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Configurar Enlace</button>
+                                      <button onClick={(e) => { e.stopPropagation(); handleEliminarMacroProyecto(empresa, macroNombre); }} style={{ padding: '6px 10px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}>Borrar Proyecto General</button>
+                                    </>
+                                  )}
                                   <span onClick={() => toggleMacroProyecto(empresa, macroNombre)} style={{ fontSize: '14px', fontWeight: 'bold', color: '#666', cursor: 'pointer', marginLeft: '10px' }}>{(proyectosExpandidos[`${empresa}-${macroNombre}`] || busquedaFolio) ? 'Ocultar frentes' : 'Ver frentes'}</span>
                                 </div>
                               </div>
@@ -883,10 +891,10 @@ export default function PanelUsuarios() {
                                             </td>
                                             <td style={{ padding: '10px 15px', textAlign: 'center' }}>
                                                 <div style={{ display: 'flex', gap: '5px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                                                  <button onClick={() => abrirModalEditar(p)} style={{ padding: '5px 8px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Editar</button>
-                                                  <button onClick={() => abrirModalFases(p)} style={{ padding: '5px 8px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>Fases</button>
+                                                  {!isReadOnly && <button onClick={() => abrirModalEditar(p)} style={{ padding: '5px 8px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Editar</button>}
+                                                  {!isReadOnly && <button onClick={() => abrirModalFases(p)} style={{ padding: '5px 8px', backgroundColor: '#007bff', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>Fases</button>}
                                                   <button onClick={() => abrirModalHistorial(p)} style={{ padding: '5px 8px', backgroundColor: '#343a40', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Historial</button>
-                                                  <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '5px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Borrar Frente</button>
+                                                  {!isReadOnly && <button onClick={() => handleEliminarProyecto(p.id)} style={{ padding: '5px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}>Borrar Frente</button>}
                                                 </div>
                                             </td>
                                           </tr>
@@ -908,6 +916,8 @@ export default function PanelUsuarios() {
           )}
         </>
       )}
+
+      {/* --- MODALES DE OPERACIÓN (TODOS QUEDAN IGUAL PORQUE SOLO SE ABREN SI NO ES READ-ONLY) --- */}
 
       {modalLinkInfo.isOpen && (
         <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', backgroundColor: 'rgba(0,0,0,0.5)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 1100 }}>
@@ -1298,13 +1308,15 @@ export default function PanelUsuarios() {
               </div>
 
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-                <button 
-                  onClick={handleBorrarHistorial}
-                  disabled={historialDatos.length === 0}
-                  style={{ padding: '6px 12px', backgroundColor: '#ffc107', color: '#212529', border: 'none', borderRadius: '4px', cursor: historialDatos.length === 0 ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold', opacity: historialDatos.length === 0 ? 0.5 : 1 }}
-                >
-                  Borrar Todo el Historial
-                </button>
+                {!isReadOnly && (
+                  <button 
+                    onClick={handleBorrarHistorial}
+                    disabled={historialDatos.length === 0}
+                    style={{ padding: '6px 12px', backgroundColor: '#ffc107', color: '#212529', border: 'none', borderRadius: '4px', cursor: historialDatos.length === 0 ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold', opacity: historialDatos.length === 0 ? 0.5 : 1 }}
+                  >
+                    Borrar Todo el Historial
+                  </button>
+                )}
                 <button 
                   onClick={() => {
                     if(historialFiltrado.length === 0) return;
@@ -1346,7 +1358,7 @@ export default function PanelUsuarios() {
                       <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Est.</th>
                       <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>% Real</th>
                       <th style={{ padding: '8px', textAlign: 'left' }}>Observaciones / Justificaciones</th>
-                      <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>Acción</th>
+                      {!isReadOnly && <th style={{ padding: '8px', textAlign: 'center', width: '60px' }}>Acción</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -1363,14 +1375,16 @@ export default function PanelUsuarios() {
                           <td style={{ padding: '8px', color: hayAtraso ? '#dc3545' : '#495057', fontSize: '11px' }}>
                             {item.comentario || <span style={{ color: '#adb5bd', fontStyle: 'italic' }}>Sin atrasos reportados</span>}
                           </td>
-                          <td style={{ padding: '8px', textAlign: 'center' }}>
-                            <button 
-                              onClick={() => handleBorrarRegistroHistorial(item)} 
-                              style={{ padding: '4px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}
-                            >
-                              🗑️ Borrar
-                            </button>
-                          </td>
+                          {!isReadOnly && (
+                            <td style={{ padding: '8px', textAlign: 'center' }}>
+                              <button 
+                                onClick={() => handleBorrarRegistroHistorial(item)} 
+                                style={{ padding: '4px 8px', backgroundColor: '#dc3545', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}
+                              >
+                                🗑️ Borrar
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     })}

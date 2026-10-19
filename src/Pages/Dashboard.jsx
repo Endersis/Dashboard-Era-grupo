@@ -462,6 +462,7 @@ export default function Dashboard({ modoEmbebido = false }) {
     : { center: [-102, 23.8], scale: 1850 };
 
   const isVistaGeneral = !macroSeleccionado && !grupoSeleccionado && estadoSeleccionado === 'Todos';
+  const esProjectManager = rolActual === 'admin' || rolActual === 'project_manager';
 
   return (
     <div style={{ padding: modoEmbebido ? '0' : '20px', fontFamily: 'sans-serif', backgroundColor: modoEmbebido ? 'transparent' : '#f4f6f9', minHeight: modoEmbebido ? 'auto' : '100vh' }}>
@@ -492,10 +493,10 @@ export default function Dashboard({ modoEmbebido = false }) {
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '20px' }}>
               <h2 style={{ margin: 0, color: '#333', fontSize: '20px' }}>Portal de Gestion de Proyectos</h2>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {rolActual === 'admin' && (
-                  <button onClick={() => navigate('/panel-admin')} style={{ padding: '6px 12px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Panel Admin</button>
+                {esProjectManager && (
+                  <button onClick={() => navigate('/panel-admin')} style={{ padding: '6px 12px', backgroundColor: '#6c757d', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Panel Project Manager</button>
                 )}
-                {(rolActual === 'admin' || rolActual === 'usuario') && (
+                {(esProjectManager || rolActual === 'usuario' || rolActual === 'operativo') && (
                   <button onClick={() => navigate('/panel-usuarios')} style={{ padding: '6px 12px', backgroundColor: '#17a2b8', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>Panel Operativo</button>
                 )}
               </div>
@@ -553,6 +554,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                {/* ELIMINADO EL BOTON DE REPORTE AQUÍ PARA MANTENER LA VISTA LIMPIA SEGUN LO SOLICITADO */}
                 <button 
                   onClick={() => { setMacroSeleccionado(null); setGrupoSeleccionado(null); setSubProyectoGrafica(null); setEstadoSeleccionado('Todos'); }}
                   style={{ padding: '8px 14px', backgroundColor: '#003366', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', fontWeight: 'bold' }}
