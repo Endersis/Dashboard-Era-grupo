@@ -915,7 +915,7 @@ export default function Dashboard({ modoEmbebido = false }) {
                     </div>
 
                     <div style={{ display: 'flex', gap: '30px', marginBottom: '30px', alignItems: 'center', backgroundColor: '#f8f9fa', padding: '20px', borderRadius: '8px' }}>
-                       <div style={{ width: '180px', height: '180px', position: 'relative' }}>
+                       <div style={{ width: '230px', height: '180px', position: 'relative' }}>
                           <ResponsiveContainer>
                             <PieChart>
                                <Pie data={[{value: datosReporte.promedioGlobal}, {value: 100 - datosReporte.promedioGlobal}]} innerRadius={55} outerRadius={80} startAngle={90} endAngle={-270} dataKey="value" isAnimationActive={false}>
